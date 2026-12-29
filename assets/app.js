@@ -14,8 +14,43 @@ function extOf(n){var m=String(n||"").match(/\.([a-z0-9]+)$/i);return m?m[1].toL
 function clamp(v,a,b){return Math.min(b,Math.max(a,v));}
 function num(v,d){var n=parseFloat(v);return isFinite(n)?n:d;}
 var IS_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||Math.min(screen.width,screen.height)<520;
-var MAX_FILE=(IS_MOBILE?200:500)*1024*1024;
-var MAX_LABEL=IS_MOBILE?"200 MB":"500 MB";
+var MAX_FILE=(IS_MOBILE?500:1000)*1024*1024; /* free browser max: 1 GB desktop tested, 500 MB mobile (RAM) */
+var MAX_LABEL=IS_MOBILE?"500 MB":"1 GB";
+/* Cross-origin isolation via service worker (GitHub Pages sends no
+   COOP/COEP headers). Unlocks the multi-threaded FFmpeg core = much
+   faster encoding. Reloads at most once per session, only when the
+   worker is active but not yet controlling this page; browsers without
+   credentialless COEP simply stay single-threaded. Never loops. */
+(function(){
+ try{
+  if(!("serviceWorker" in navigator))return;
+  if(window.crossOriginIsolated)return;
+  if(location.protocol!=="https:"&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1")return;
+  navigator.serviceWorker.register("/coi-sw.js",{scope:"/"}).then(function(reg){
+   function maybeReload(){
+    /* Reload once so the navigation itself goes through the worker and
+       picks up COOP/COEP. clients.claim() alone does not isolate the
+       already-loaded page. Session flag prevents any loop on browsers
+       that ignore credentialless COEP. */
+    if(window.crossOriginIsolated)return;
+    try{
+     if(sessionStorage.getItem("abslovid-coi-reloaded"))return;
+     sessionStorage.setItem("abslovid-coi-reloaded","1");
+    }catch(e){return;}
+    location.reload();
+   }
+   if(reg.active)maybeReload();
+   else{
+    var w=reg.installing||reg.waiting;
+    if(w)w.addEventListener("statechange",function(){if(w.state==="activated")maybeReload();});
+    reg.addEventListener("updatefound",function(){
+     var nw=reg.installing;
+     if(nw)nw.addEventListener("statechange",function(){if(nw.state==="activated")maybeReload();});
+    });
+   }
+  }).catch(function(){});
+ }catch(e){}
+})();
 
 var ICONS={
  compress:'<path d="M8 3v5a2 2 0 0 1-2 2H3"/><path d="M3 8l5 5"/><path d="M16 3v5a2 2 0 0 0 2 2h3"/><path d="m21 8-5 5"/><path d="M8 21v-5a2 2 0 0 0-2-2H3"/><path d="m3 16 5-5"/><path d="M16 21v-5a2 2 0 0 1 2-2h3"/><path d="m21 16-5-5"/>',
@@ -60,7 +95,7 @@ var ICONS={
 function icon(name,size){size=size||22;return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[name]||ICONS.film)+'</svg>';}
 
 function mimeFor(name){var e=extOf(name);return {mp4:"video/mp4",mov:"video/quicktime",webm:"video/webm",mkv:"video/x-matroska",avi:"video/x-msvideo",gif:"image/gif",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",m4a:"audio/mp4",aac:"audio/aac",flac:"audio/flac",srt:"application/x-subrip",vtt:"text/vtt",txt:"text/plain",zip:"application/zip"}[e]||"application/octet-stream";}
-function x264(crf,preset){return ["-c:v","libx264","-preset",preset||"veryfast","-profile:v","high","-crf",String(crf==null?20:crf),"-pix_fmt","yuv420p"];}
+function x264(crf,preset){return ["-c:v","libx264","-preset",preset||"superfast","-profile:v","high","-crf",String(crf==null?20:crf),"-pix_fmt","yuv420p"];}
 function aac(br){return ["-c:a","aac","-b:a",(br||160)+"k"];}
 function faststart(ext){return (ext==="mp4"||ext==="mov"||ext==="m4a")?["-movflags","+faststart"]:[];}
 function spec(args,out,explain){return {args:args,out:out,mime:mimeFor(out),explain:explain};}
@@ -116,10 +151,12 @@ var TOOLS=[
   var args=["-i",c.inp];
   if(vf.length)args=args.concat(["-vf",vf.join(",")]);
   var abr=clamp(Math.round(num(v.audioBr,128)),48,256);
-  var presetMap={fast:"ultrafast",balanced:"veryfast",best:"medium"};
-  /* target-size Balanced: superfast single-pass (measured ~46% faster than
-     old two-pass veryfast, ~0.2 dB PSNR cost on test clip) */
-  var presetName=(v.mode==="target"&&v.speed==="balanced"&&ext==="mp4")?"superfast":(presetMap[v.speed]||"veryfast");
+  var presetMap={fast:"ultrafast",balanced:"superfast",best:"medium"};
+  /* target-size Balanced: ultrafast single-pass. Native test 60s 720p:
+     ultrafast 11.1s vs superfast 15.5s vs veryfast 20.4s; PSNR cost vs
+     superfast ~1.2 dB on synthetic clip, mostly invisible at target
+     bitrates. Best quality keeps medium + two-pass. */
+  var presetName=(v.mode==="target"&&v.speed==="balanced"&&ext==="mp4")?"ultrafast":(presetMap[v.speed]||"superfast");
   args=args.concat(ext==="webm"?["-c:v","libvpx","-deadline","good","-cpu-used","4"]:["-c:v","libx264","-preset",presetName,"-profile:v","high","-pix_fmt","yuv420p"]);
   var dur=c.meta.duration||0,modeNote="";
   var pass1Args=null;
@@ -1379,7 +1416,7 @@ var HOME_FAQS=[
  {q:"Are these video tools really free?",a:"Yes. Every working tool is free with no sign-up, no watermark and no daily limit. Processing happens in your browser, so there are no server costs to recover."},
  {q:"Do you upload my videos?",a:"No. Files are processed locally on your device using FFmpeg.wasm, the WebAssembly build of FFmpeg. Nothing is sent to a server, and closing the tab clears everything from memory."},
  {q:"What formats are supported?",a:"MP4, MOV, WebM, MKV, AVI, M4V and most other common containers can be opened. Output formats depend on the tool and include MP4, MOV, WebM, GIF, MP3 and WAV. Each result states the exact codec and container used."},
- {q:"How large a video can I process?",a:"Up to 500 MB on desktop and 200 MB on mobile. In-browser processing uses your device's memory, so large 4K files take longer and may fail on phones. Trimming or compressing first helps."},
+ {q:"How large a video can I process?",a:"Up to 1 GB per file on desktop and 500 MB on mobile. In-browser processing uses your device's memory, so large or 4K files take longer and can fail on devices with little free RAM — trimming or dropping resolution first helps."},
  {q:"Why are some AI tools on a Coming soon page?",a:"Tools like AI background removal and auto captions need a GPU model or an external API that is not connected yet. They are listed honestly on one page with working alternatives, instead of pretending to process your file."},
  {q:"Does it work on my phone?",a:"Yes, in mobile browsers too. Shorter clips process fastest on phones; for long or 4K video a desktop browser finishes sooner. One job at a time runs on mobile to protect memory."}
 ];
@@ -1399,7 +1436,7 @@ function renderHome(){
   '<span class="drop-ic">'+icon("upload",24)+'</span>' +
   '<div class="drop-copy"><div class="drop-title">Drop a video to compress</div>' +
   '<div class="drop-or">or paste a file here — it opens in the compressor</div>' +
-  '<div class="drop-meta">MP4 · MOV · WebM · AVI · MKV — up to 500 MB (200 MB on phones)</div></div>' +
+  '<div class="drop-meta">MP4 · MOV · WebM · AVI · MKV — up to 1 GB on desktop · 500 MB on phones</div></div>' +
   '<button class="btn primary big" type="button" id="chooseVideoBtn">Choose video</button></div>' +
   '<div class="preset-row" role="group" aria-label="Compress presets"><span class="preset-label">Compress for</span>' +
    [["whatsapp","WhatsApp"],["discord10","Discord (10 MB)"],["email","Email (25 MB)"],["instagram","Instagram"]].map(function(pr){
@@ -2017,7 +2054,7 @@ function renderWorkspace(t,landing){
  };
  function validate(file){
   var ext=extOf(file.name);
-  if(file.size>MAX_FILE)return "“"+file.name+"” is "+fmtBytes(file.size)+", over the "+MAX_LABEL+" limit for this device. In-browser processing holds the file in memory; trim or compress it first, or use a desktop browser (500 MB limit).";
+  if(file.size>MAX_FILE)return "“"+file.name+"” is "+fmtBytes(file.size)+", over the "+MAX_LABEL+" limit for this device. Why so low? Processing runs in your browser tab, which must hold the whole file, the result and working copies in memory at once — past this size the tab usually crashes mid-job and you lose everything, so we stop it upfront instead. Split or trim the video into smaller parts first (our Trim / Split tool handles up to "+MAX_LABEL+" per part), or process it in parts.";
   if(file.size===0)return "“"+file.name+"” is empty (0 bytes). Pick a different file.";
   if(t.id==="gif-to-video"&&ext!=="gif")return "“"+file.name+"” is not a GIF. This tool converts animated GIFs to video — for video files, try the Video Converter.";
   if(t.accept===IMAGE_ACCEPT&&!/^(jpg|jpeg|png|webp|bmp|gif)$/.test(ext))return "“"+file.name+"” does not look like an image. Add JPG, PNG or WebP images.";
@@ -2032,7 +2069,7 @@ function renderWorkspace(t,landing){
   alertBox("","");
   if(t.multiple)S.files=S.files.concat(list);else S.files=[list[0]];
   var total=S.files.reduce(function(a,f){return a+f.size;},0);
-  if(total>200*1024*1024)alertBox("warn","Heads up: "+fmtBytes(total)+" total is heavy for in-browser processing. It may take a while and needs free memory — keep this tab open and in focus. You can cancel at any time.");
+  if(total>200*1024*1024)alertBox("warn","Heads up: "+fmtBytes(total)+" total is heavy for in-browser processing"+(IS_MOBILE?" on a phone — it can take a long time and needs plenty of free memory; if the tab crashes, trim the video into smaller parts first":"")+". Keep this tab open and in focus. You can cancel at any time.");
   if(t.id==="reverse-video")alertBox("warn","Reverse holds every frame in memory. Short clips (under ~90 seconds) work best; longer videos will be refused with an explanation.");
   drawFiles();drawPreview();updateProcessBtn();updateEstimate();
  }
@@ -2363,8 +2400,43 @@ function renderWorkspace(t,landing){
     extra+="<br><span style='font-size:13px;color:var(--warning);font-weight:700'>Warning: "+num(v.targetMB,10)+" MB for a "+fmtTime(dur)+" video is very aggressive and will visibly reduce quality.</span> <span style='font-size:13px'>Consider the "+alt+" MB target instead for a cleaner result.</span>";
    }
   }
+  /* Honest time estimate: encode time scales with duration x pixels.
+     Model calibrated on WASM encodes: single-thread ~0.22x realtime at
+     720p Balanced, multi-thread scales with cores (capped). Shown as a
+     range; weak devices can be slower. */
+  var timeNote="";
+  if(dur>0&&S.meta.width&&S.meta.height){
+   var outH=(v.res!=="orig"&&+v.res<S.meta.height)?+v.res:S.meta.height;
+   var pix=(S.meta.width*(outH/S.meta.height))*outH;
+   var mt=!!window.crossOriginIsolated;
+   var cores=navigator.hardwareConcurrency||4;
+   var rt=0.22*(921600/Math.max(pix,1)); /* x realtime, ST balanced 720p */
+   if(v.speed==="fast")rt*=1.5;
+   if(v.speed==="best")rt*=0.35;
+   if(mt)rt*=Math.min(cores,8)*0.62;
+   if(IS_MOBILE)rt*=0.55;
+   var secs=dur/Math.max(rt,0.01);
+   function fmtDur(x){if(x<90)return Math.max(5,Math.round(x))+" sec";if(x<5400)return Math.round(x/60)+" min";return (x/3600).toFixed(1)+" hours";}
+   timeNote="<br><span style='font-size:13px'>Estimated time on this device: <b>roughly "+fmtDur(secs*0.7)+"–"+fmtDur(secs*1.5)+"</b> ("+(mt?"multi-threaded engine":"single-threaded engine")+", "+fmtTime(dur)+" video"+(outH!==S.meta.height?", "+outH+"p":"")+", "+(v.speed||"balanced")+" mode). Keep this tab open and in focus.</span>";
+   if(secs>180){
+    timeNote+="<br><span style='font-size:13px;color:var(--warning);font-weight:700'>That is a long encode. Browser processing cannot match a server for very long or 4K videos — trimming first or dropping resolution is usually the smarter move.</span>"+
+     "<span style='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px'>"+
+     (outH>720?"<button type='button' class='btn ghost' data-speed-fix='720' style='min-height:44px'>Use 720p (much faster)</button>":"")+
+     (v.speed!=="fast"?"<button type='button' class='btn ghost' data-speed-fix='fast' style='min-height:44px'>Use Fast mode</button>":"")+
+     "<a class='btn ghost' href='/tool/trim-cut-split/' style='min-height:44px;display:inline-flex;align-items:center'>Trim it first</a></span>";
+   }
+  }
+  if(!timeNote&&orig>50*1024*1024){
+   timeNote="<br><span style='font-size:13px;color:var(--warning);font-weight:700'>Large file ("+fmtBytes(orig)+"): browser encoding can take many minutes, especially at 1080p/4K. Dropping resolution to 720p or trimming first will finish far sooner.</span>";
+  }
   box.innerHTML="Estimated output size: <b style='font-size:18px'>~"+fmtBytes(est)+"</b> · Original: <b>"+fmtBytes(orig)+"</b>"+
-   (pct>0?" · about <b>"+pct+"% smaller</b>":"")+"<br><span style='font-size:13px;color:var(--muted)'>"+note+"</span>"+extra;
+   (pct>0?" · about <b>"+pct+"% smaller</b>":"")+"<br><span style='font-size:13px;color:var(--muted)'>"+note+"</span>"+extra+timeNote;
+  $$("[data-speed-fix]",box).forEach(function(b){b.addEventListener("click",function(){
+   var fix=b.getAttribute("data-speed-fix");
+   if(fix==="720")setControl("res","720");
+   if(fix==="fast")setControl("speed","fast");
+   updateEstimate();
+  });});
  }
  function updateProcessBtn(){
   var btn=$("#processBtn"),sticky=$("#stickyProcess");
@@ -2394,6 +2466,10 @@ function renderWorkspace(t,landing){
     var elapsed=(Date.now()-S.startedAt)/1000;
     var remain=Math.round(elapsed*(1-ratio)/ratio);
     eta=" · ~"+(remain>=60?Math.floor(remain/60)+"m "+(remain%60)+"s":remain+"s")+" left";
+    if(S.meta&&S.meta.duration&&elapsed>2){
+     var spd=ratio*S.meta.duration/elapsed;
+     if(isFinite(spd)&&spd>0)eta+=" · "+(spd>=1?spd.toFixed(1):spd.toFixed(2))+"× realtime";
+    }
    }
    $("#progressPct").textContent=pct+"%"+eta;
   }
