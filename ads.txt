@@ -1,0 +1,2 @@
+# ads.txt — no advertising programme is active yet.
+# Add the real publisher line here only after AdSense approval.
