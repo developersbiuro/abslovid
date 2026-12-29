@@ -1900,7 +1900,9 @@ function renderWorkspace(t,landing){
   fileList.innerHTML=S.files.map(function(f,i){
    return '<div class="file-row"><span class="ic">'+icon(t.multiple&&t.accept===IMAGE_ACCEPT?"image":"film",18)+'</span>'+
     '<div class="meta"><div class="name">'+(t.multiple?(i+1)+". ":"")+esc(f.name)+'</div>'+
-    '<div class="sub">'+fmtBytes(f.size)+'<span data-meta-sub="'+i+'"></span></div></div>'+
+    '<div class="sub">'+fmtBytes(f.size)+'<span data-meta-sub="'+i+'"></span></div>'+
+    '<div class="file-status" data-file-status="'+i+'">Ready — no upload needed, it is already on your device</div>'+
+    '<div class="file-track"><div class="file-fill" data-file-fill="'+i+'"></div></div></div>'+
     (t.id==="merge-videos"&&S.files.length>1?
      '<button class="row-btn" data-up="'+i+'" aria-label="Move up" '+(i===0?"disabled style='opacity:.35'":"")+'>'+icon("up",15)+'</button>'+
      '<button class="row-btn" data-down="'+i+'" aria-label="Move down" '+(i===S.files.length-1?"disabled style='opacity:.35'":"")+'>'+icon("down",15)+'</button>':"")+
@@ -2232,6 +2234,10 @@ function renderWorkspace(t,landing){
  }
  function setProgress(ratio,msg){
   var wrap=$("#progressWrap"),fill=$("#progressFill");
+  var st=$('[data-file-status="0"]'),ff=$('[data-file-fill="0"]');
+  if(st&&msg)st.textContent=msg;
+  if(st&&ratio!=null&&isFinite(ratio)&&ratio>0)st.textContent=(t.id==="video-compressor"?"Compressing ":"Processing ")+clamp(Math.round(ratio*100),1,100)+"% — on your device, no upload";
+  if(ff&&ratio!=null&&isFinite(ratio)&&ratio>0)ff.style.width=clamp(Math.round(ratio*100),1,100)+"%";
   wrap.classList.add("show");
   if(msg)$("#progressText").textContent=msg;
   if(ratio==null||!isFinite(ratio)||ratio<=0){
@@ -2373,6 +2379,9 @@ function renderWorkspace(t,landing){
    explain:"Composed on a canvas in your browser from the frame at "+fmtTime(target)+"."};
  }
  function showResult(result,ctx){
+  var st=$('[data-file-status="0"]'),ff=$('[data-file-fill="0"]');
+  if(st)st.textContent="Done — download below, it starts instantly";
+  if(ff)ff.style.width="100%";
   var area=$("#resultArea");
   if(result.empty){
    area.innerHTML='<div class="alert warn" style="margin-top:22px">'+icon("clock",17)+'<span>'+esc(result.note)+'</span></div>';
