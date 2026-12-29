@@ -9,6 +9,9 @@
 <meta property="og:title" id="ogTitle" content="About AbsloVid | AbsloVid">
 <meta property="og:description" id="ogDesc" content="A small, focused toolkit for the video jobs people actually have: make it smaller, cut the good part, change the format, fix the sound.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="https://vid.abslorank.top/og.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://vid.abslorank.top/og.svg">
 <meta property="og:url" id="ogUrl" content="https://vid.abslorank.top/page/about/">
 <link rel="canonical" id="canonical" href="https://vid.abslorank.top/page/about/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -16,26 +19,25 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
-<script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script type="application/ld+json" id="jsonld">{}</script>
-<link rel="stylesheet" href="/assets/app.css?v=3">
+<script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("abslovid-theme")==="dark"?"dark":"light")}catch(e){}</script>
+<link rel="stylesheet" href="/assets/app.css?v=4">
 </head>
 <body>
 <header class="site">
   <div class="wrap header-in">
-    <a class="logo" href="#/" aria-label="AbsloVid home">
+    <a class="logo" href="/" aria-label="AbsloVid home">
       <span class="logo-mark" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 160 160"><rect x="4" y="4" width="152" height="152" rx="32" fill="#122030"/><g fill="#4A5263"><rect x="15" y="27" width="10" height="16" rx="3"/><rect x="15" y="56" width="10" height="16" rx="3"/><rect x="15" y="85" width="10" height="16" rx="3"/><rect x="15" y="114" width="10" height="16" rx="3"/></g><path d="M38 30h28l24 75V55l55 33-72 44H53z" fill="#F0441E"/><path d="M38 140h80" stroke="#2DD4BF" stroke-width="4" stroke-linecap="round"/><circle cx="126" cy="140" r="8" fill="#2DD4BF"/></svg></span>
       Abslo<em>Vid</em>
     </a>
     <nav class="main" id="mainNav" aria-label="Main navigation">
-      <button id="megaBtn" aria-haspopup="true" aria-expanded="false">Tools
+      <a href="/">Home</a>
+      <button id="megaBtn" aria-haspopup="true" aria-expanded="false">All Tools
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
       </button>
-      <a href="#/tool/video-compressor">Compressor</a>
-      <a href="#/tool/video-converter">Converter</a>
-      <a href="#/guides">Guides</a>
+      <a href="/tool/video-compressor/">Compressor</a>
+      <a href="/tool/video-converter/">Converter</a>
+      <a href="/guides/">Guides</a>
     </nav>
     <div class="header-tools">
       <div class="header-search">
@@ -43,7 +45,7 @@
         <input type="search" id="headerSearch" placeholder="Search tools…" aria-label="Search tools" autocomplete="off">
         <div class="search-drop" id="headerDrop" hidden></div>
       </div>
-      <a class="header-cta" href="#/tool/video-compressor">Compress video</a>
+      <a class="header-cta" href="/tool/video-compressor/">Compress video</a>
       <button class="icon-btn" id="mobileSearchBtn" aria-label="Search tools"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode"></button>
       <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false">
@@ -60,7 +62,7 @@
   <div class="wrap">
     <div class="footer-in">
       <div>
-        <a class="logo" href="#/">
+        <a class="logo" href="/">
           <span class="logo-mark" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 160 160"><rect x="4" y="4" width="152" height="152" rx="32" fill="#122030"/><g fill="#4A5263"><rect x="15" y="27" width="10" height="16" rx="3"/><rect x="15" y="56" width="10" height="16" rx="3"/><rect x="15" y="85" width="10" height="16" rx="3"/><rect x="15" y="114" width="10" height="16" rx="3"/></g><path d="M38 30h28l24 75V55l55 33-72 44H53z" fill="#F0441E"/><path d="M38 140h80" stroke="#2DD4BF" stroke-width="4" stroke-linecap="round"/><circle cx="126" cy="140" r="8" fill="#2DD4BF"/></svg></span>
           Abslo<em>Vid</em>
         </a>
@@ -69,38 +71,38 @@
       <div>
         <h4>Popular tools</h4>
         <ul>
-          <li><a href="#/tool/video-compressor">Video Compressor</a></li>
-          <li><a href="#/tool/trim-cut-split">Trim / Cut / Split</a></li>
-          <li><a href="#/tool/video-converter">Video Converter</a></li>
-          <li><a href="#/tool/merge-videos">Merge Videos</a></li>
-          <li><a href="#/tool/video-to-mp3">Video to MP3</a></li>
+          <li><a href="/tool/video-compressor/">Video Compressor</a></li>
+          <li><a href="/tool/trim-cut-split/">Trim / Cut / Split</a></li>
+          <li><a href="/tool/video-converter/">Video Converter</a></li>
+          <li><a href="/tool/merge-videos/">Merge Videos</a></li>
+          <li><a href="/tool/video-to-mp3/">Video to MP3</a></li>
         </ul>
       </div>
       <div>
         <h4>Categories</h4>
         <ul>
-          <li><a href="#/category/edit">Edit</a></li>
-          <li><a href="#/category/convert">Convert</a></li>
-          <li><a href="#/category/audio">Audio</a></li>
-          <li><a href="#/category/subtitles">Subtitles &amp; Text</a></li>
-          <li><a href="#/category/thumbs">Thumbnails &amp; GIF</a></li>
-          <li><a href="#/tools">All tools</a></li>
-          <li><a href="#/coming-soon">Coming soon</a></li>
+          <li><a href="/category/edit/">Edit</a></li>
+          <li><a href="/category/convert/">Convert</a></li>
+          <li><a href="/category/audio/">Audio</a></li>
+          <li><a href="/category/subtitles/">Subtitles &amp; Text</a></li>
+          <li><a href="/category/thumbs/">Thumbnails &amp; GIF</a></li>
+          <li><a href="/tools/">All tools</a></li>
+          <li><a href="/coming-soon/">Coming soon</a></li>
         </ul>
       </div>
       <div>
         <h4>Company &amp; legal</h4>
         <ul>
-          <li><a href="#/page/about">About</a></li>
-          <li><a href="#/page/contact">Contact</a></li>
-          <li><a href="#/guides">Guides</a></li>
-          <li><a href="#/page/privacy">Privacy Policy</a></li>
-          <li><a href="#/page/terms">Terms of Service</a></li>
-          <li><a href="#/page/disclaimer">Disclaimer</a></li>
-          <li><a href="#/page/cookies">Cookie Policy</a></li>
-          <li><a href="#/page/dmca">DMCA</a></li>
-          <li><a href="#/page/licenses">Open Source Licenses</a></li>
-          <li><a href="#/page/sitemap">Sitemap</a></li>
+          <li><a href="/page/about/">About</a></li>
+          <li><a href="/page/contact/">Contact</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/page/privacy/">Privacy Policy</a></li>
+          <li><a href="/page/terms/">Terms of Service</a></li>
+          <li><a href="/page/disclaimer/">Disclaimer</a></li>
+          <li><a href="/page/cookies/">Cookie Policy</a></li>
+          <li><a href="/page/dmca/">DMCA</a></li>
+          <li><a href="/page/licenses/">Open Source Licenses</a></li>
+          <li><a href="/page/sitemap/">Sitemap</a></li>
         </ul>
       </div>
       <div>
@@ -119,6 +121,6 @@
 <div class="ad-slot" data-ad-slot="above-footer" aria-hidden="true"></div>
 <div id="cookieArea"></div>
 <input type="file" id="globalFile" class="sr-only" aria-hidden="true" tabindex="-1">
-<script src="/assets/app.js?v=3"></script>
+<script src="/assets/app.js?v=4"></script>
 </body>
 </html>

@@ -807,12 +807,28 @@ function goodToKnow(t,landing){
 /* ===== FFmpeg.wasm engine ===== */
 var FF={instance:null,loading:null,progressCb:null,logLines:[],cancelled:false};
 function ffmpegAvailable(){return typeof FFmpegWASM!=="undefined"&&typeof FFmpegUtil!=="undefined";}
+var scriptCache={};
+function loadScript(src){
+ if(scriptCache[src])return scriptCache[src];
+ scriptCache[src]=new Promise(function(res,rej){
+  var s=document.createElement("script");s.src=src;s.async=true;
+  s.onload=function(){res();};s.onerror=function(){delete scriptCache[src];rej(new Error("Could not load "+src));};
+  document.head.appendChild(s);
+ });
+ return scriptCache[src];
+}
+async function ensureEngineScripts(){
+ if(ffmpegAvailable())return;
+ await loadScript("https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js");
+ await loadScript("https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js");
+ if(!ffmpegAvailable())throw new Error("The video engine could not load from the CDN. Check your connection and reload the page.");
+}
 function loadFFmpeg(onStatus){
  if(FF.instance)return Promise.resolve(FF.instance);
  if(FF.loading)return FF.loading;
- if(!ffmpegAvailable())return Promise.reject(new Error("The video engine could not load from the CDN. Check your connection and reload the page."));
  FF.loading=(async function(){
   if(onStatus)onStatus("Loading engine (first time only, ~31 MB)…");
+  await ensureEngineScripts();
   var toBlobURL=FFmpegUtil.toBlobURL;
   var base="https://unpkg.com/@ffmpeg";
   var ff=new FFmpegWASM.FFmpeg();
@@ -926,6 +942,9 @@ async function runFFmpegLog(job){
  }
 }
 async function zipBlobs(files,zipName){
+ if(typeof JSZip==="undefined"){
+  try{await loadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");}catch(e){}
+ }
  if(typeof JSZip==="undefined")throw new Error("The ZIP library could not load. Check your connection and try again.");
  var zip=new JSZip();
  files.forEach(function(f){zip.file(f.name,f.blob);});
@@ -989,6 +1008,10 @@ async function captureFramesAt(times, fmt, targetWidth, ui, namePrefix){
  return frames;
 }
 
+function isNoAudioError(e){
+ var log=((e&&e.log)||[]).join("\n");
+ return /matches no streams|Stream specifier.*no streams|Output file.*does not contain any stream|Invalid argument.*audio/i.test(log)||/\[0:a\]|matches no streams/i.test(log);
+}
 var HANDLERS={
 trimCutSplit:async function(ctx,ui){
  var v=ctx.vals,inp=inputName(ctx.files[0],0),dur=ctx.meta.duration||0;
@@ -1022,9 +1045,21 @@ trimCutSplit:async function(ctx,ui){
    "[0:v]trim="+to+",setpts=PTS-STARTPTS[v1];[0:a]atrim="+to+",asetpts=PTS-STARTPTS[a1];"+
    "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]";
   var outC=ctx.base+"-cut.mp4";
-  return runFFmpeg({inputs:inputs,outputs:[outC],onProgress:ui.onProgress,onStatus:ui.onStatus,
-   explain:"Re-encoded: MP4, H.264 CRF 20, AAC audio. Removed "+fmtTime(from)+"–"+fmtTime(to)+" and joined the rest.",
-   args:["-i",inp,"-filter_complex",fc,"-map","[v]","-map","[a]"].concat(x264(20),aac(),faststart("mp4"),[outC])});
+  try{
+   return await runFFmpeg({inputs:inputs,outputs:[outC],onProgress:ui.onProgress,onStatus:ui.onStatus,
+    explain:"Re-encoded: MP4, H.264 CRF 20, AAC audio. Removed "+fmtTime(from)+"–"+fmtTime(to)+" and joined the rest.",
+    args:["-i",inp,"-filter_complex",fc,"-map","[v]","-map","[a]"].concat(x264(20),aac(),faststart("mp4"),[outC])});
+  }catch(e){
+   if(e.cancelled||!isNoAudioError(e))throw e;
+   ui.onStatus("This video has no audio track — cutting video only…");
+   var fcv=from===0?"[0:v]trim="+to+",setpts=PTS-STARTPTS[v]"
+    :"[0:v]trim=0:"+from+",setpts=PTS-STARTPTS[v0];[0:v]trim="+to+",setpts=PTS-STARTPTS[v1];[v0][v1]concat=n=2:v=1:a=0[v]";
+   var resC=await runFFmpeg({inputs:inputs,outputs:[outC],onProgress:ui.onProgress,onStatus:ui.onStatus,
+    explain:"Re-encoded: MP4, H.264 CRF 20, no audio (source had no sound track). Removed "+fmtTime(from)+"–"+fmtTime(to)+".",
+    args:["-i",inp,"-filter_complex",fcv,"-map","[v]","-an"].concat(x264(20),faststart("mp4"),[outC])});
+   resC.note="Cut without audio because the source video has no sound track.";
+   return resC;
+  }
  }
  /* split */
  var points=String(v.points||"").split(/[,\s]+/).map(parseFloat).filter(function(n){return isFinite(n)&&n>0;}).sort(function(a,b){return a-b;});
@@ -1094,6 +1129,7 @@ merger:async function(ctx,ui){
    args:args.concat(["-filter_complex",fcAudio,"-map","[v]","-map","[a]"],x264(20),aac(),faststart("mp4"),[out])});
  }catch(e){
   if(e.cancelled)throw e;
+  if(!isNoAudioError(e))throw new Error("Merging failed — this looks like a codec or format problem, not a missing audio track. Try converting the clips to MP4 (H.264) first, then merge. ("+(e.message||"engine error")+")");
   ui.onStatus("One clip has no audio track — merging video only…");
   var vmaps=[];for(var j=0;j<n;j++)vmaps.push("[v"+j+"]");
   var fcVideo=chains.concat([vmaps.join("")+"concat=n="+n+":v=1:a=0[v]"]).join(";");
@@ -1316,12 +1352,12 @@ function setMeta(title,desc,jsonld,robots){
  $("#jsonld").textContent=JSON.stringify(jsonld||{});
 }
 function toolCard(t){
- return '<a class="tool-card'+(t.hot?" hot":"")+'" href="#/tool/'+t.id+'">'+
+ return '<a class="tool-card'+(t.hot?" hot":"")+'" href="/tool/'+t.id+'/">'+
   '<span class="ic">'+icon(t.icon,20)+'</span><h3>'+esc(t.name)+'</h3><p>'+esc(t.desc)+'</p>'+
   '<span class="go">Open tool <span aria-hidden="true">→</span></span></a>';
 }
 function toolRow(t){
- return '<a class="tool-row" href="#/tool/'+t.id+'"><span class="ic">'+icon(t.icon,17)+'</span>'+
+ return '<a class="tool-row" href="/tool/'+t.id+'/"><span class="ic">'+icon(t.icon,17)+'</span>'+
   '<span class="meta"><span class="name">'+esc(t.name)+'</span><span class="line">'+esc(t.desc)+'</span></span>'+
   '<span class="arrow" aria-hidden="true">→</span></a>';
 }
@@ -1347,10 +1383,12 @@ function renderHome(){
  var popular=TOOLS.filter(function(t){return t.pop&&t.id!=="video-compressor";}).slice(0,6);
  var comp=toolById("video-compressor");
  var html='<section class="hero"><div class="wrap hero-grid"><div>' +
-  '<p class="kicker">00:00:00 · Free · No uploads · No sign-up</p>' +
-  '<h1>All your video tools <span class="u">in one place</span></h1>' +
+  '<p class="kicker">FREE ONLINE VIDEO TOOLS</p>' +
+  '<h1>All Your Video Tools <span class="u">in One Place</span></h1>' +
   '<p class="sub">Compress, convert, edit and optimize videos right in your browser. Your files never leave your device — there is no upload step at all.</p>' +
-  '<div class="hero-drop primary" id="featuredDrop" role="button" tabindex="0" aria-label="Choose a video to compress">' +
+  '<div class="hero-cta-row"><button class="btn primary big" type="button" id="heroUploadBtn">'+icon("upload",17)+' Upload Video</button>' +
+  '<a class="btn secondary big" href="/tools/">Explore All Tools</a></div>' +
+  '<div class="hero-drop primary" id="featuredDrop">' +
   '<span class="drop-ic">'+icon("upload",26)+'</span>' +
   '<button class="btn primary big" type="button" id="chooseVideoBtn">Choose video</button>' +
   '<div class="drop-or">or drop / paste a file here</div>' +
@@ -1363,9 +1401,9 @@ function renderHome(){
   '<input type="search" id="heroSearch" placeholder="Search tools — try “compress” or “mp3”…  ( / )" aria-label="Search video tools" autocomplete="off">' +
   '<div class="search-drop" id="heroDrop" hidden></div></div>' +
   '<div class="hero-points">' +
-   '<span>'+icon("check",15)+' No sign-up</span>' +
-   '<span>'+icon("lock",15)+' Files never leave your device</span>' +
-   '<span>'+icon("zap",15)+' No watermark</span>' +
+   '<span>'+icon("check",15)+' Free to Use</span>' +
+   '<span>'+icon("check",15)+' No Signup Required</span>' +
+   '<span>'+icon("lock",15)+' Private Browser Processing</span>' +
   '</div></div>';
  html+='<div><div class="ui-render" aria-hidden="true">' +
   '<span class="example-pill">Example</span>' +
@@ -1378,17 +1416,18 @@ function renderHome(){
   '<div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86% · ~12s left</span></div>' +
   '</div></div></div></div><div class="ruler"></div></section>';
  html+='<nav class="catbar" aria-label="Tool categories"><div class="wrap catbar-in">' +
+  '<button data-scrollto="sec-popular">All Tools</button>' +
   CATEGORIES.map(function(c){return '<button data-scrollto="sec-'+c.id+'">'+esc(c.name)+'</button>';}).join("") +
   '<button data-scrollto="sec-coming">Coming soon</button></div></nav>';
 
  html+='<div class="wrap">';
  if(recentTools.length){
   html+='<section class="block"><div class="sec-head"><div><h2>Recently used</h2></div></div><div class="alt-links" style="margin-top:0">'+
-   recentTools.map(function(id){var t=toolById(id);return t?'<a href="#/tool/'+id+'">'+esc(t.name)+'</a>':"";}).join("")+'</div></section>';
+   recentTools.map(function(id){var t=toolById(id);return t?'<a href="/tool/'+id+'/">'+esc(t.name)+'</a>':"";}).join("")+'</div></section>';
  }
- html+='<section class="block"><div class="sec-head"><div><h2>Popular tools</h2>' +
+ html+='<section class="block cat-sec" id="sec-popular"><div class="sec-head"><div><h2>Popular tools</h2>' +
   '<p>The jobs people come here for most. Every one runs locally in your browser.</p></div>' +
-  '<a class="more" href="#/tools">Browse all tools →</a></div>' +
+  '<a class="more" href="/tools/">Browse all tools →</a></div>' +
   '<div class="featured-card"><div class="fc-main"><span class="ic">'+icon(comp.icon,24)+'</span>' +
   '<div><p class="tc">FLAGSHIP · EDIT</p><h3>'+esc(comp.name)+'</h3><p>'+esc(comp.desc)+'</p>' +
   '<div class="preset-row light" role="group" aria-label="Compressor presets">' +
@@ -1398,33 +1437,33 @@ function renderHome(){
   '<div class="fc-preview" aria-hidden="true"><span class="example-pill">Example</span>' +
   '<div class="sizes"><span class="from">148 MB</span><span>→</span><span class="to">21 MB</span><span class="pct">−86%</span></div>' +
   '<div class="prog"><i></i></div><div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86%</span></div></div>' +
-  '<a class="btn primary" href="#/tool/video-compressor">Open compressor</a></div>' +
+  '<a class="btn primary" href="/tool/video-compressor">Open compressor</a></div>' +
   '<div class="grid medium-grid">'+popular.map(toolCard).join("")+'</div></section>';
 
  CATEGORIES.forEach(function(cat){
   var tools=toolsInCat(cat.id);
   html+='<div class="ruler" style="margin-top:34px"></div><section class="block cat-sec" id="sec-'+cat.id+'" style="padding-top:26px">'+
    '<div class="sec-head"><div><p class="tc">'+esc(cat.name.toUpperCase())+' · '+tools.length+' TOOLS</p><h2 style="margin-top:6px">'+esc(cat.name)+'</h2><p>'+esc(cat.blurb)+'</p></div>'+
-   '<a class="more" href="#/category/'+cat.id+'">View all →</a></div>';
+   '<a class="more" href="/category/'+cat.id+'/">View all →</a></div>';
   if(cat.id==="convert"){
    html+='<div class="conv-row"><span class="conv-label">Popular conversions:</span>'+
     [["mov-to-mp4","MOV to MP4"],["mkv-to-mp4","MKV to MP4"],["avi-to-mp4","AVI to MP4"],["mp4-to-mov","MP4 to MOV"],["video-to-webm","Video to WebM"]].map(function(c){
-     return '<a class="conv-chip" href="#/tool/'+c[0]+'">'+c[1]+'</a>';}).join("")+
-    '<a class="conv-chip" href="#/tool/video-converter">WebM to MP4</a></div>';
+     return '<a class="conv-chip" href="/tool/'+c[0]+'/">'+c[1]+'</a>';}).join("")+
+    '<a class="conv-chip" href="/tool/video-converter">WebM to MP4</a></div>';
   }
   html+='<div class="tool-rows">'+tools.map(toolRow).join("")+'</div></section>';
  });
 
  html+='<div class="ruler" style="margin-top:34px"></div><section class="block cat-sec" id="sec-coming" style="padding-top:26px">'+
   '<div class="sec-head"><div><h2>Coming soon</h2><p>AI tools that need a GPU model or an external API. Listed honestly, with working alternatives — no fake processing buttons.</p></div>'+
-  '<a class="more" href="#/coming-soon">See the list →</a></div>'+
+  '<a class="more" href="/coming-soon/">See the list →</a></div>'+
   '<div class="alt-links" style="margin-top:0">'+COMING_SOON.slice(0,6).map(function(c){
-   return '<a href="#/coming-soon">'+esc(c.name)+' <span class="badge soon">soon</span></a>';}).join("")+'</div></section>';
+   return '<a href="/coming-soon/">'+esc(c.name)+' <span class="badge soon">soon</span></a>';}).join("")+'</div></section>';
 
  html+='<section class="block"><div class="sec-head"><div><h2>How it works</h2></div></div><div class="steps">'+
-  [["00:00:01","Pick a tool, add your file","Drag and drop, browse, or paste. The file opens locally in the tab — nothing is uploaded."],
-   ["00:00:02","Adjust the settings","Presets for WhatsApp, Discord, email and social sizes, or set quality, size and format yourself."],
-   ["00:00:03","Process and download","Your browser does the work with a progress bar, time estimate and Cancel button. Then download the result."]]
+  [["00:00:01","Choose a Video Tool","Drag and drop, browse, or paste. The file opens locally in the tab — nothing is uploaded."],
+   ["00:00:02","Upload Your Video and Adjust Settings","Presets for WhatsApp, Discord, email and social sizes, or set quality, size and format yourself."],
+   ["00:00:03","Process and Download","Your browser does the work with a progress bar, time estimate and Cancel button. Then download the result."]]
    .map(function(s){return '<div class="step"><p class="tc">'+s[0]+'</p><h3>'+s[1]+'</h3><p>'+s[2]+'</p></div>';}).join("")+
   '</div></section>';
 
@@ -1432,12 +1471,14 @@ function renderHome(){
   [["lock","Private by architecture","There is no upload step to trust or distrust. Your video is decoded, processed and re-encoded inside your own browser tab."],
    ["zap","No accounts, no queues","No sign-up wall, no processing queue, no watermark on the result. Open a tool, drop a file, get your result."],
    ["film","Real FFmpeg under the hood","The same engine professionals use, compiled to WebAssembly: H.264, VP8, MP3, palette GIFs, frame-accurate cuts."],
-   ["shield","Honest about AI","Tools that need a GPU model or API sit on the Coming soon page with alternatives — never a pretend progress bar."]]
+   ["shield","Honest about AI","Tools that need a GPU model or API sit on the Coming soon page with alternatives — never a pretend progress bar."],
+   ["check","No Watermark","Downloads are clean files with nothing stamped on them — free tools, no branding added to your video."],
+   ["film","Works Across Devices","Desktop, tablet and phone browsers all run the same tools, with limits sized for each device."]]
    .map(function(w){return '<div class="why-card"><span class="ic">'+icon(w[0],19)+'</span><h3>'+w[1]+'</h3><p>'+w[2]+'</p></div>';}).join("")+
   '</div></section>';
 
  html+='<section class="block"><div class="sec-head"><div><h2>Latest guides</h2><p>Plain answers to the questions behind the tools.</p></div>'+
-  '<a class="more" href="#/guides">All guides →</a></div><div class="grid c3">'+
+  '<a class="more" href="/guides/">All guides →</a></div><div class="grid c3">'+
   GUIDES.slice(0,3).map(guideCard).join("")+'</div></section>';
 
  html+='<section class="block"><div class="sec-head"><div><h2>Frequently asked questions</h2></div></div>'+faqHtml(HOME_FAQS)+'</section>';
@@ -1469,6 +1510,8 @@ function renderHome(){
   $$(".cat-sec").forEach(function(sec){spy.observe(sec);});
  }
  var drop=$("#featuredDrop");
+ var heroUp=$("#heroUploadBtn");
+ if(heroUp)heroUp.addEventListener("click",function(){pickFile(VIDEO_ACCEPT,false,takeFile);});
  function takeFile(file){if(!file)return;pendingFile=file;location.hash="#/tool/video-compressor";}
  drop.addEventListener("click",function(){pickFile(VIDEO_ACCEPT,false,takeFile);});
  var chooseBtn=$("#chooseVideoBtn");
@@ -1484,7 +1527,7 @@ function renderHome(){
  };
 }
 function guideCard(g){
- return '<a class="guide-card" href="#/guide/'+g.slug+'"><p class="tc">GUIDE · '+g.mins+' MIN READ</p><h3>'+esc(g.title)+'</h3><p>'+esc(g.summary)+'</p><span class="go">Read guide →</span></a>';
+ return '<a class="guide-card" href="/guide/'+g.slug+'/"><p class="tc">GUIDE · '+g.mins+' MIN READ</p><h3>'+esc(g.title)+'</h3><p>'+esc(g.summary)+'</p><span class="go">Read guide →</span></a>';
 }
 function pickFile(accept,multiple,cb){
  var input=$("#globalFile");
@@ -1496,15 +1539,15 @@ function renderCategory(catId){
  var cat=catById(catId),tools=toolsInCat(cat.id);
  setMeta(cat.name+" Video Tools — Free & In-Browser | AbsloVid",cat.blurb+" Free, no sign-up, processed locally in your browser.",
   {"@context":"https://schema.org","@type":"CollectionPage","name":cat.name+" tools","description":cat.blurb});
- app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span><a href="#/tools">All tools</a><span class="sep">/</span><span>'+esc(cat.name)+'</span></nav>'+
+ app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><a href="/tools/">All tools</a><span class="sep">/</span><span>'+esc(cat.name)+'</span></nav>'+
   '<div class="tool-head"><h1>'+esc(cat.name)+' tools</h1><p class="intro">'+esc(cat.blurb)+'</p></div>'+
   '<div class="grid" style="padding-bottom:20px">'+tools.map(toolCard).join("")+'</div></div>';
 }
 function renderAllTools(query){
  setMeta("All Video Tools | AbsloVid","Browse every AbsloVid tool: edit, convert, audio, subtitles, thumbnails and GIF. Free and processed in your browser.",
   {"@context":"https://schema.org","@type":"CollectionPage","name":"All video tools"});
- app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span><span>All tools</span></nav>'+
-  '<div class="tool-head"><h1>All video tools</h1><p class="intro">'+TOOLS.length+' working tools plus '+LANDINGS.length+' format landing pages. Everything here runs entirely in your browser. AI tools that need a backend live on the <a href="#/coming-soon">Coming soon</a> page.</p></div>'+
+ app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><span>All tools</span></nav>'+
+  '<div class="tool-head"><h1>All video tools</h1><p class="intro">'+TOOLS.length+' working tools plus '+LANDINGS.length+' format landing pages. Everything here runs entirely in your browser. AI tools that need a backend live on the <a href="/coming-soon/">Coming soon</a> page.</p></div>'+
   '<div class="hero-search" style="margin-top:0;max-width:560px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'+
   '<input type="search" id="allSearch" placeholder="Filter tools…" aria-label="Filter tools" value="'+esc(query||"")+'" style="background:var(--field);color:var(--ink);border-color:var(--border-strong)"></div>'+
   '<div class="cat-filter" id="catFilter"><button data-cat="all" class="on">All</button>'+
@@ -1535,11 +1578,11 @@ function renderComingSoon(){
  setMeta("Coming Soon — AI Video Tools | AbsloVid",
   "AI tools that need a GPU model or API integration: auto captions, upscaling, background removal and more. Listed honestly with working alternatives.",
   {},"noindex, follow");
- app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span><span>Coming soon</span></nav>'+
+ app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><span>Coming soon</span></nav>'+
   '<div class="tool-head"><h1>Coming soon</h1><p class="intro">These tools need a GPU model or an external API that is not connected yet. Rather than fake a processing button, they live here — each with the closest tool that works today. No email signup, no countdown timers.</p></div>'+
   '<div class="soon-grid" style="padding-bottom:24px">'+COMING_SOON.map(function(c){
    return '<div class="soon-card"><h3>'+esc(c.name)+' <span class="badge soon">soon</span></h3><p>'+esc(c.desc)+'</p>'+
-    '<div class="alt-links">'+c.alts.map(function(id){var a=toolById(id);return a?'<a href="#/tool/'+id+'">'+esc(a.name)+' →</a>':"";}).join("")+'</div></div>';
+    '<div class="alt-links">'+c.alts.map(function(id){var a=toolById(id);return a?'<a href="/tool/'+id+'/">'+esc(a.name)+' →</a>':"";}).join("")+'</div></div>';
   }).join("")+'</div></div>';
 }
 
@@ -1547,15 +1590,15 @@ var GUIDES=[
 {slug:"compress-video-for-whatsapp",mins:4,title:"How to compress a video for WhatsApp (without it looking awful)",
  summary:"WhatsApp re-compresses everything you send. Shrink the file yourself first and you keep control of the quality.",
  body:'<p>WhatsApp accepts videos up to about 2 GB, but that is not the real limit — the real limit is what it does to your video on the way. Anything you send as a regular video message gets re-encoded hard, and a big 4K file often comes out the other side softer than a well-made 720p file would have.</p>'+
- '<h2>The short version</h2><ol><li>Open the <a href="#/tool/video-compressor">Video Compressor</a> and drop your video in.</li><li>Pick the <strong>WhatsApp</strong> preset. It caps resolution at 720p and targets a sensible bitrate.</li><li>Download and send. If it still looks soft, the original was probably dark or shaky — compression struggles with both.</li></ol>'+
+ '<h2>The short version</h2><ol><li>Open the <a href="/tool/video-compressor">Video Compressor</a> and drop your video in.</li><li>Pick the <strong>WhatsApp</strong> preset. It caps resolution at 720p and targets a sensible bitrate.</li><li>Download and send. If it still looks soft, the original was probably dark or shaky — compression struggles with both.</li></ol>'+
  '<h2>Why 720p beats 4K here</h2><p>Most people watch WhatsApp video on a phone screen, often not full-screen. At that size, a clean 720p encode and a mangled 4K encode look the same — except the 720p file sends in seconds and does not eat the receiver\'s data. Resolution is the most expensive thing in a video file; giving some of it up is the fastest honest way to shrink.</p>'+
  '<h2>If quality really matters</h2><p>Send the file as a <strong>document</strong> instead of a video message. WhatsApp does not re-encode documents, so the receiver gets your exact file. Compress to a reasonable size first anyway — a 400 MB document is still a 400 MB download for them.</p>'+
  '<h2>Settings that work</h2><ul><li><strong>Talking heads and family clips:</strong> 720p, Medium compression.</li><li><strong>Screen recordings:</strong> 720p and drop the frame rate to 24 or 15 fps in the Advanced panel — text stays readable and the file shrinks a lot.</li><li><strong>Anything with confetti, water or trees in wind:</strong> keep quality higher. Fine random detail is what compression destroys first.</li></ul>'},
 {slug:"compress-video-for-discord-and-email",mins:4,title:"Compress video for Discord and email size limits",
  summary:"Discord's 10 MB and email's 25 MB caps are hard walls. Target-size compression gets you under them on the first try.",
  body:'<p>Two limits cause most “file too large” errors: Discord\'s 10 MB upload cap on free accounts (25 MB in some cases) and the roughly 25 MB attachment limit most email providers enforce. Guessing quality sliders against a hard cap wastes time — you want the encoder to aim at a size.</p>'+
- '<h2>Use target-size mode</h2><ol><li>Open the <a href="#/tool/video-compressor">Video Compressor</a>.</li><li>Pick the <strong>Discord · 10 MB</strong>, <strong>Discord · 25 MB</strong> or <strong>Email · 25 MB</strong> preset. It switches to target-size mode and calculates the bitrate from your video\'s length.</li><li>Download. The result lands at or just under the cap.</li></ol>'+
- '<h2>When the maths gets ugly</h2><p>Target size divides a fixed budget by duration. Ten megabytes over 30 seconds is comfortable; over five minutes it is about 270 kbps total, which will look rough at any resolution. Your options, in order of how much they help:</p><ul><li><strong>Trim it.</strong> Half the length is double the bitrate. The <a href="#/tool/trim-cut-split">Trim / Cut / Split</a> tool exists for exactly this.</li><li><strong>Drop resolution</strong> to 480p or 360p so the remaining bits are not spread over pixels nobody can see.</li><li><strong>Drop frame rate</strong> to 24 or 15 fps for screen recordings and slideshows.</li><li><strong>Split it</strong> into parts under the cap and send several messages.</li></ul>'+
+ '<h2>Use target-size mode</h2><ol><li>Open the <a href="/tool/video-compressor">Video Compressor</a>.</li><li>Pick the <strong>Discord · 10 MB</strong>, <strong>Discord · 25 MB</strong> or <strong>Email · 25 MB</strong> preset. It switches to target-size mode and calculates the bitrate from your video\'s length.</li><li>Download. The result lands at or just under the cap.</li></ol>'+
+ '<h2>When the maths gets ugly</h2><p>Target size divides a fixed budget by duration. Ten megabytes over 30 seconds is comfortable; over five minutes it is about 270 kbps total, which will look rough at any resolution. Your options, in order of how much they help:</p><ul><li><strong>Trim it.</strong> Half the length is double the bitrate. The <a href="/tool/trim-cut-split">Trim / Cut / Split</a> tool exists for exactly this.</li><li><strong>Drop resolution</strong> to 480p or 360p so the remaining bits are not spread over pixels nobody can see.</li><li><strong>Drop frame rate</strong> to 24 or 15 fps for screen recordings and slideshows.</li><li><strong>Split it</strong> into parts under the cap and send several messages.</li></ul>'+
  '<h2>Email specifically</h2><p>Attachments also grow by about a third in transit due to encoding overhead, so aim for 18–20 MB against a 25 MB limit. For anything longer than a couple of minutes, a download link beats an attachment every time.</p>'},
 {slug:"mp4-vs-mov-vs-webm",mins:5,title:"MP4 vs MOV vs WebM: which format should you actually use?",
  summary:"They are containers, not quality settings. Here is what each one is for, and when converting helps.",
@@ -1567,12 +1610,12 @@ var GUIDES=[
  '<tr><td><strong>MKV</strong></td><td>Anything, many tracks</td><td>Archiving with multiple audio/subtitle tracks</td><td>Phones, TVs and upload forms often refuse it.</td></tr>'+
  '<tr><td><strong>AVI</strong></td><td>Legacy codecs</td><td>Old recordings and players</td><td>Large files, poor modern support. Convert it.</td></tr></table>'+
  '<h2>Practical rules</h2><ul><li>Sending or uploading anywhere: <strong>MP4</strong>.</li><li>Editing on a Mac timeline: MOV is fine, MP4 also works.</li><li>Embedding on a website you control: WebM with an MP4 fallback.</li><li>Archiving with subtitles and two languages: MKV.</li></ul>'+
- '<p>The <a href="#/tool/video-converter">Video Converter</a> handles all of these, and the landing pages for <a href="#/tool/mov-to-mp4">MOV to MP4</a>, <a href="#/tool/mkv-to-mp4">MKV to MP4</a> and <a href="#/tool/video-to-webm">Video to WebM</a> explain the trade-offs for each direction. Every result states the codec and container used, so you know exactly what you got.</p>'},
+ '<p>The <a href="/tool/video-converter">Video Converter</a> handles all of these, and the landing pages for <a href="/tool/mov-to-mp4">MOV to MP4</a>, <a href="/tool/mkv-to-mp4">MKV to MP4</a> and <a href="/tool/video-to-webm">Video to WebM</a> explain the trade-offs for each direction. Every result states the codec and container used, so you know exactly what you got.</p>'},
 {slug:"how-to-trim-a-video",mins:3,title:"How to trim a video (and cut out the middle)",
  summary:"Keep the good part, remove the mistake, or split a long recording — with frame-accurate cuts.",
  body:'<p>Trimming sounds trivial until the cut lands half a second late because the editor snapped to a keyframe. AbsloVid re-encodes, so cuts are frame-accurate: where you set the time is where the video starts.</p>'+
- '<h2>Trim the ends</h2><ol><li>Open <a href="#/tool/trim-cut-split">Trim / Cut / Split</a> and add your video.</li><li>Play the preview. Press <kbd>[</kbd> at the moment the clip should start and <kbd>]</kbd> where it should end — or drag on the timeline, or type exact seconds.</li><li>Process and download.</li></ol>'+
- '<h2>Cut out the middle</h2><p>Switch to <strong>Cut out the middle</strong> mode, set the start and end of the section to remove — a fluffed line, an ad break, a long pause — and the parts before and after are joined. For removing many small pauses automatically, the <a href="#/tool/silence-remover">Silence Remover</a> detects them for you.</p>'+
+ '<h2>Trim the ends</h2><ol><li>Open <a href="/tool/trim-cut-split">Trim / Cut / Split</a> and add your video.</li><li>Play the preview. Press <kbd>[</kbd> at the moment the clip should start and <kbd>]</kbd> where it should end — or drag on the timeline, or type exact seconds.</li><li>Process and download.</li></ol>'+
+ '<h2>Cut out the middle</h2><p>Switch to <strong>Cut out the middle</strong> mode, set the start and end of the section to remove — a fluffed line, an ad break, a long pause — and the parts before and after are joined. For removing many small pauses automatically, the <a href="/tool/silence-remover">Silence Remover</a> detects them for you.</p>'+
  '<h2>Split a long video</h2><p><strong>Split into parts</strong> mode takes either explicit split points (30, 75, 120 seconds…) or a fixed part length, and delivers a ZIP. Useful for upload caps and status-length clips.</p>'+
  '<h2>One honest caveat</h2><p>Re-encoding costs a little quality and some time. That is the price of frame accuracy in a browser. At the settings used here (H.264 CRF 20) the loss is hard to see, and your original file is never touched.</p>'},
 {slug:"video-bitrate-explained",mins:5,title:"Video bitrate explained, with numbers you can use",
@@ -1584,7 +1627,7 @@ var GUIDES=[
  '<tr><td>720p</td><td>2500 kbps</td><td>~20 MB</td></tr><tr><td>1080p</td><td>5000 kbps</td><td>~38 MB</td></tr>'+
  '<tr><td>4K</td><td>15000 kbps</td><td>~113 MB</td></tr></table>'+
  '<p>These assume ordinary content at 30 fps. Fast motion, confetti, water and film grain need more; a static talking head needs less. Audio at 128 kbps AAC is transparent for most purposes; 64 kbps is fine for speech.</p>'+
- '<h2>Bitrate vs quality (CRF) mode</h2><p>Fixed bitrate gives a predictable size and unpredictable quality. CRF (constant rate factor) does the opposite: predictable quality, size varies with content. Use CRF — the quality slider in the <a href="#/tool/video-compressor">Video Compressor</a> — when you care how it looks. Use target size or custom bitrate when a hard cap decides for you.</p>'+
+ '<h2>Bitrate vs quality (CRF) mode</h2><p>Fixed bitrate gives a predictable size and unpredictable quality. CRF (constant rate factor) does the opposite: predictable quality, size varies with content. Use CRF — the quality slider in the <a href="/tool/video-compressor">Video Compressor</a> — when you care how it looks. Use target size or custom bitrate when a hard cap decides for you.</p>'+
  '<h2>The two levers people forget</h2><ul><li><strong>Frame rate.</strong> 60 fps needs roughly 1.5× the bitrate of 30 fps for the same quality. Screen recordings rarely need more than 24.</li><li><strong>Resolution.</strong> Halving width and height quarters the pixels. A clean 720p beats a starved 1080p every time.</li></ul>'},
 {slug:"make-a-gif-from-a-video",mins:4,title:"How to make a GIF from a video that is not 40 MB",
  summary:"GIF is an old format with a 256-colour limit. Palette, width, frame rate and length decide whether yours is usable.",
@@ -1592,12 +1635,12 @@ var GUIDES=[
  '<ol><li><strong>Length.</strong> 3–6 seconds is the sweet spot. Every extra second is another set of frames.</li>'+
  '<li><strong>Width.</strong> 480 px looks right in chats and posts. 640 px is for when detail matters. Original width is almost never worth it.</li>'+
  '<li><strong>Frame rate.</strong> 12 fps reads as smooth for most clips; 10 fps is smaller; 15–20 fps only for fast action.</li>'+
- '<li><strong>Palette.</strong> A palette built from your actual clip (which the <a href="#/tool/video-to-gif">Video to GIF</a> tool does) keeps colours faithful instead of forcing them into a generic web palette.</li></ol>'+
- '<h2>When not to use GIF</h2><p>If the clip is longer than about eight seconds, has sound, or needs to look genuinely good, send MP4 or WebM instead — platforms loop them like GIFs at a tenth of the size. The <a href="#/tool/gif-to-video">GIF to Video</a> tool converts in that direction, and <a href="#/tool/gif-maker">GIF Maker</a> builds GIFs from image sets.</p>'+
+ '<li><strong>Palette.</strong> A palette built from your actual clip (which the <a href="/tool/video-to-gif">Video to GIF</a> tool does) keeps colours faithful instead of forcing them into a generic web palette.</li></ol>'+
+ '<h2>When not to use GIF</h2><p>If the clip is longer than about eight seconds, has sound, or needs to look genuinely good, send MP4 or WebM instead — platforms loop them like GIFs at a tenth of the size. The <a href="/tool/gif-to-video">GIF to Video</a> tool converts in that direction, and <a href="/tool/gif-maker">GIF Maker</a> builds GIFs from image sets.</p>'+
  '<h2>A quick recipe</h2><p>Reaction clip for a group chat: start at the moment, 4 seconds, 480 px, 12 fps. That typically lands between 1 and 4 MB — small enough to send anywhere.</p>'},
 {slug:"best-video-sizes-for-social",mins:5,title:"Best video sizes for Instagram, TikTok and YouTube",
  summary:"Aspect ratios and resolutions that fill the screen instead of getting cropped or padded by the platform.",
- body:'<p>Platforms crop or pad anything that does not match the slot. Matching the slot yourself — with the <a href="#/tool/crop-video">Crop</a> or <a href="#/tool/resize-video">Resize</a> tools — means you choose what gets cut, not an algorithm.</p>'+
+ body:'<p>Platforms crop or pad anything that does not match the slot. Matching the slot yourself — with the <a href="/tool/crop-video">Crop</a> or <a href="/tool/resize-video">Resize</a> tools — means you choose what gets cut, not an algorithm.</p>'+
  '<table><tr><th>Placement</th><th>Aspect</th><th>Resolution</th></tr>'+
  '<tr><td>TikTok / Reels / Shorts</td><td>9:16</td><td>1080×1920</td></tr>'+
  '<tr><td>Instagram feed (portrait)</td><td>4:5</td><td>1080×1350</td></tr>'+
@@ -1611,7 +1654,7 @@ var GUIDES=[
  summary:"“Lossless compression” of an already-compressed video is mostly a myth. Here is what actually preserves quality.",
  body:'<p>Your camera already compressed the video once, hard. Re-encoding it cannot be lossless in any useful sense — true lossless H.264 exists and produces files larger than the original. The honest goal is <strong>no visible loss</strong>, and that is very achievable.</p>'+
  '<h2>What works</h2><ul>'+
- '<li><strong>Quality (CRF) mode at a high setting.</strong> In the <a href="#/tool/video-compressor">Video Compressor</a>, Low compression (quality ~85) is visually transparent for most content and still shrinks phone footage noticeably, because phone encoders are tuned for speed, not efficiency.</li>'+
+ '<li><strong>Quality (CRF) mode at a high setting.</strong> In the <a href="/tool/video-compressor">Video Compressor</a>, Low compression (quality ~85) is visually transparent for most content and still shrinks phone footage noticeably, because phone encoders are tuned for speed, not efficiency.</li>'+
  '<li><strong>Keep the resolution</strong> if the file will be watched full-screen or edited later. Downscaling is a real, visible loss — spend it only when size matters more.</li>'+
  '<li><strong>Do not re-encode twice.</strong> Every pass costs a little. Decide your edits first, compress last, once.</li>'+
  '<li><strong>Copy the stream when you can.</strong> Tools like Mute, Volume and Replace Audio copy the picture bit-for-bit; their result notes say so explicitly.</li></ul>'+
@@ -1621,7 +1664,7 @@ var GUIDES=[
 function renderGuides(){
  setMeta("Video Guides & Tutorials | AbsloVid","Plain, practical guides: compressing for WhatsApp and Discord, formats explained, bitrate numbers, GIF recipes and social video sizes.",
   {"@context":"https://schema.org","@type":"CollectionPage","name":"AbsloVid guides"});
- app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span><span>Guides</span></nav>'+
+ app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><span>Guides</span></nav>'+
   '<div class="tool-head"><h1>Guides</h1><p class="intro">The questions behind the tools, answered with numbers instead of adjectives.</p></div>'+
   '<div class="grid c3" style="padding-bottom:24px">'+GUIDES.map(guideCard).join("")+'</div></div>';
 }
@@ -1631,7 +1674,7 @@ function renderGuide(slug){
  setMeta(g.title+" | AbsloVid",g.summary,
   {"@context":"https://schema.org","@type":"Article","headline":g.title,"description":g.summary});
  var others=GUIDES.filter(function(x){return x.slug!==slug;}).slice(0,3);
- app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span><a href="#/guides">Guides</a><span class="sep">/</span><span>'+esc(g.title)+'</span></nav>'+
+ app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><a href="/guides/">Guides</a><span class="sep">/</span><span>'+esc(g.title)+'</span></nav>'+
   '<article class="info"><p class="tc">GUIDE · '+g.mins+' MIN READ</p><h1 style="margin-top:8px">'+esc(g.title)+'</h1><p class="lead">'+esc(g.summary)+'</p>'+g.body+'</article>'+
   '<section class="block"><div class="sec-head"><div><h2>More guides</h2></div></div><div class="grid c3">'+others.map(guideCard).join("")+'</div></section></div>';
 }
@@ -1640,7 +1683,7 @@ var INFO_PAGES={
 about:{title:"About AbsloVid",lead:"A small, focused toolkit for the video jobs people actually have: make it smaller, cut the good part, change the format, fix the sound.",
  body:'<h2>What we build</h2><p>'+TOOLS.length+' working tools across editing, conversion, audio, subtitles and thumbnails, plus format landing pages. Everything runs in your browser using FFmpeg.wasm, the WebAssembly build of the FFmpeg engine. There are no accounts and no uploads.</p>'+
  '<h2>How we think about it</h2><ul><li><strong>Private by architecture.</strong> If a file never leaves your device, there is nothing to leak, sell or delete later.</li>'+
- '<li><strong>Honest labels.</strong> Tools that need a GPU model or API live on the <a href="#/coming-soon">Coming soon</a> page. Tools that run classic signal processing say exactly which method they use.</li>'+
+ '<li><strong>Honest labels.</strong> Tools that need a GPU model or API live on the <a href="/coming-soon/">Coming soon</a> page. Tools that run classic signal processing say exactly which method they use.</li>'+
  '<li><strong>No dark patterns.</strong> No sign-up wall, no watermark, no fake countdowns, and every result states the codec, container and quality used.</li></ul>'+
  '<h2>Partners</h2><p>AbsloVid is part of a small family of free browser tools. For images and PDFs there is <a href="https://pix.abslorank.top/" target="_blank" rel="noopener">AbsloPix - Image &amp; PDF Tools</a>, and the studio behind both is <a href="https://abslorank.top/" target="_blank" rel="noopener">ABSLORANK</a>.</p>'},
 contact:{title:"Contact",lead:"Questions, bug reports and tool requests are welcome.",
@@ -1654,7 +1697,7 @@ contact:{title:"Contact",lead:"Questions, bug reports and tool requests are welc
 privacy:{title:"Privacy Policy",lead:"Short version: your files are processed on your own device and are never uploaded to us.",
  body:'<h2>Your files</h2><p>Video, audio and image files you open in AbsloVid tools are processed locally in your browser using WebAssembly. They are not transmitted to our servers, not stored, and not accessible to us. Closing or reloading the tab clears them from memory.</p>'+
  '<h2>What the page loads</h2><p>The page loads fonts and the FFmpeg.wasm engine from public CDNs (Google Fonts, unpkg, jsDelivr). Those requests reveal standard technical information, such as your IP address, to the CDN operators, as with most websites.</p>'+
- '<h2>Cookies and advertising</h2><p>AbsloVid currently runs no advertising and sets no tracking cookies. Reserved ad slots exist in the layout but stay hidden until an ad programme is approved; if that changes, this policy and the <a href="#/page/cookies">Cookie Policy</a> will be updated first, and the consent banner will control any ad scripts.</p>'+
+ '<h2>Cookies and advertising</h2><p>AbsloVid currently runs no advertising and sets no tracking cookies. Reserved ad slots exist in the layout but stay hidden until an ad programme is approved; if that changes, this policy and the <a href="/page/cookies">Cookie Policy</a> will be updated first, and the consent banner will control any ad scripts.</p>'+
  '<h2>YouTube thumbnail tool</h2><p>That tool loads public thumbnail images directly from YouTube\'s image servers (i.ytimg.com) in your browser.</p>'},
 terms:{title:"Terms of Service",lead:"By using AbsloVid you agree to these terms.",
  body:'<h2>The service</h2><p>AbsloVid provides browser-based video tools free of charge. Processing happens on your device; we do not receive or store your files.</p>'+
@@ -1674,7 +1717,7 @@ cookies:{title:"Cookie Policy",lead:"What cookies AbsloVid uses today: essential
 dmca:{title:"DMCA & Copyright",lead:"AbsloVid processes files on the user\'s own device. We do not host user content.",
  body:'<h2>No hosted content</h2><p>AbsloVid is a client-side tool. Files are processed in the user\'s browser and are never uploaded to, stored on, or served from our infrastructure. There is therefore no user content on this site to take down.</p>'+
  '<h2>Your responsibilities</h2><p>Users are responsible for having the rights to the videos they process. Do not use these tools to infringe copyright.</p>'+
- '<h2>Notices</h2><p>If you believe material on this site itself (guides, text, images) infringes your copyright, contact us via the <a href="#/page/contact">Contact</a> page with the URL, a description of the work, and your contact details. We will review and respond promptly.</p>'},
+ '<h2>Notices</h2><p>If you believe material on this site itself (guides, text, images) infringes your copyright, contact us via the <a href="/page/contact">Contact</a> page with the URL, a description of the work, and your contact details. We will review and respond promptly.</p>'},
 licenses:{title:"Open Source & Licenses",lead:"AbsloVid stands on open-source work. Credit where it is due.",
  body:'<p class="mono">engine: FFmpeg.wasm · single-threaded core by default (multi-threaded when cross-origin isolation is available)</p><h2>FFmpeg</h2><p>Video processing uses <strong>FFmpeg</strong> via the <strong>FFmpeg.wasm</strong> WebAssembly build (@ffmpeg/ffmpeg, @ffmpeg/core, @ffmpeg/util). FFmpeg is licensed under the GNU Lesser General Public License (LGPL) v2.1 or later, with some components under the GNU General Public License (GPL). Source: ffmpeg.org and github.com/ffmpegwasm/ffmpeg.wasm.</p>'+
  '<h2>Codecs and libraries inside the core</h2><ul><li><strong>libx264</strong> — H.264 encoder, GPL v2 or later.</li><li><strong>libvpx</strong> — VP8/VP9 encoder, BSD-style licence.</li><li><strong>libmp3lame</strong> — MP3 encoder, LGPL.</li><li><strong>libvorbis / libopus</strong> — audio codecs, BSD-style licences.</li><li><strong>libwebp</strong> — WebP, BSD-style licence.</li><li><strong>FreeType / FriBidi / libass</strong> — text rendering for captions and titles.</li><li><strong>DejaVu Sans</strong> — caption font, permissive licence.</li></ul>'+
@@ -1714,13 +1757,13 @@ function renderInfoPage(id){
   setMeta(conf[0]+" | AbsloVid","AbsloVid "+conf[0]+".",{},"noindex, follow");
   var htmlSitemap="";
   if(id==="sitemap"){
-   htmlSitemap='<h2>HTML sitemap</h2><h3>Tools</h3><ul>'+TOOLS.map(function(t){return '<li><a href="#/tool/'+t.id+'">'+esc(t.name)+'</a></li>';}).join("")+'</ul>'+
-    '<h3>Landing pages</h3><ul>'+LANDINGS.map(function(l){return '<li><a href="#/tool/'+l.slug+'">'+esc(l.name)+'</a></li>';}).join("")+'</ul>'+
-    '<h3>Guides</h3><ul>'+GUIDES.map(function(g){return '<li><a href="#/guide/'+g.slug+'">'+esc(g.title)+'</a></li>';}).join("")+'</ul>'+
-    '<h3>Company & legal</h3><ul>'+Object.keys(INFO_PAGES).map(function(k){return '<li><a href="#/page/'+k+'">'+esc(INFO_PAGES[k].title)+'</a></li>';}).join("")+
-    '<li><a href="#/coming-soon">Coming soon</a></li><li><a href="#/page/robots">Robots.txt</a></li><li><a href="#/page/headers">_headers</a></li><li><a href="#/page/ads">ads.txt</a></li></ul>';
+   htmlSitemap='<h2>HTML sitemap</h2><h3>Tools</h3><ul>'+TOOLS.map(function(t){return '<li><a href="/tool/'+t.id+'/">'+esc(t.name)+'</a></li>';}).join("")+'</ul>'+
+    '<h3>Landing pages</h3><ul>'+LANDINGS.map(function(l){return '<li><a href="/tool/'+l.slug+'/">'+esc(l.name)+'</a></li>';}).join("")+'</ul>'+
+    '<h3>Guides</h3><ul>'+GUIDES.map(function(g){return '<li><a href="/guide/'+g.slug+'/">'+esc(g.title)+'</a></li>';}).join("")+'</ul>'+
+    '<h3>Company & legal</h3><ul>'+Object.keys(INFO_PAGES).map(function(k){return '<li><a href="/page/'+k+'/">'+esc(INFO_PAGES[k].title)+'</a></li>';}).join("")+
+    '<li><a href="/coming-soon/">Coming soon</a></li><li><a href="/page/robots">Robots.txt</a></li><li><a href="/page/headers">_headers</a></li><li><a href="/page/ads">ads.txt</a></li></ul>';
   }
-  app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span><span>'+esc(conf[0])+'</span></nav>'+
+  app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><span>'+esc(conf[0])+'</span></nav>'+
    '<div class="info"><h1>'+esc(conf[0])+'</h1>'+
    '<div class="actions" style="margin:18px 0"><button class="btn primary" id="dlMeta">'+icon("download",16)+' Download '+esc(conf[1])+'</button></div>'+
    '<div class="code-box">'+esc(conf[2])+'</div>'+htmlSitemap+'</div></div>';
@@ -1730,7 +1773,7 @@ function renderInfoPage(id){
  var page=INFO_PAGES[id];
  if(!page){render404();return;}
  setMeta(page.title+" | AbsloVid",page.lead,{"@context":"https://schema.org","@type":"WebPage","name":page.title});
- app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span><span>'+esc(page.title)+'</span></nav>'+
+ app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><span>'+esc(page.title)+'</span></nav>'+
   '<div class="info"><h1>'+esc(page.title)+'</h1><p class="lead">'+esc(page.lead)+'</p>'+page.body+'</div></div>';
  var form=$("#contactForm");
  if(form)form.addEventListener("submit",function(e){
@@ -1746,9 +1789,9 @@ function render404(){
  setMeta("Page not found | AbsloVid","That page does not exist. Browse the tools instead.",{},"noindex, follow");
  app.innerHTML='<div class="wrap"><div class="info" style="text-align:left"><p class="tc">ERROR · 00:00:404</p>'+
   '<h1 style="margin-top:8px">That frame is missing</h1><p class="lead">The page you asked for does not exist — it may have been renamed when tools were consolidated.</p>'+
-  '<div class="actions"><a class="btn primary big" href="#/tools">Browse all tools</a><a class="btn ghost big" href="#/">Go home</a></div>'+
+  '<div class="actions"><a class="btn primary big" href="/tools/">Browse all tools</a><a class="btn ghost big" href="/">Go home</a></div>'+
   '<h2>Popular right now</h2><div class="alt-links">'+TOOLS.filter(function(t){return t.pop;}).slice(0,6).map(function(t){
-   return '<a href="#/tool/'+t.id+'">'+esc(t.name)+'</a>';}).join("")+'</div></div></div>';
+   return '<a href="/tool/'+t.id+'/">'+esc(t.name)+'</a>';}).join("")+'</div></div></div>';
 }
 function downloadBlob(blob,name){
  var url=URL.createObjectURL(blob);
@@ -1849,16 +1892,16 @@ function renderTool(slug){
    {"@type":"WebApplication","name":title+" — AbsloVid","applicationCategory":"MultimediaApplication",
     "operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":intro},
    {"@type":"BreadcrumbList","itemListElement":[
-    {"@type":"ListItem","position":1,"name":"Home","item":"#/"},
-    {"@type":"ListItem","position":2,"name":cat.name,"item":"#/category/"+cat.id},
-    {"@type":"ListItem","position":3,"name":title,"item":"#/tool/"+slug}]},
+    {"@type":"ListItem","position":1,"name":"Home","item":"https://vid.abslorank.top/"},
+    {"@type":"ListItem","position":2,"name":cat.name,"item":"https://vid.abslorank.top/category/"+cat.id+"/"},
+    {"@type":"ListItem","position":3,"name":title,"item":"https://vid.abslorank.top/tool/"+slug+"/"}]},
    {"@type":"FAQPage","mainEntity":faqs.map(function(f){
     return {"@type":"Question","name":f.q,"acceptedAnswer":{"@type":"Answer","text":f.a}};})}
   ]});
  recentTools=[t.id].concat(recentTools.filter(function(id){return id!==t.id;})).slice(0,5);
  var html='<div class="wrap">'+
-  '<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a><span class="sep">/</span>'+
-  '<a href="#/category/'+cat.id+'">'+esc(cat.name)+'</a><span class="sep">/</span><span>'+esc(title)+'</span></nav>'+
+  '<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span>'+
+  '<a href="/category/'+cat.id+'/">'+esc(cat.name)+'</a><span class="sep">/</span><span>'+esc(title)+'</span></nav>'+
   '<div class="tool-head"><p class="tc">'+esc(cat.name.toUpperCase())+' · RUNS ON YOUR DEVICE</p>'+
   '<h1 style="margin-top:6px">'+esc(title)+'</h1><p class="intro">'+esc(intro)+'</p>';
  if(t.method)html+='<p style="margin-top:13px"><span class="badge method">How it works</span> <span style="color:var(--muted);font-size:14.5px">'+esc(t.method)+'</span></p>';
@@ -1872,7 +1915,7 @@ function renderTool(slug){
   '</ul></aside></div>';
  html+='<section class="block"><div class="sec-head"><div><h2>'+esc(title)+' — FAQ</h2></div></div>'+faqHtml(faqs)+'</section>';
  html+='<section class="block"><div class="sec-head"><div><h2>Related tools</h2></div>'+
-  '<a class="more" href="#/category/'+cat.id+'">All '+esc(cat.name)+' tools →</a></div>'+
+  '<a class="more" href="/category/'+cat.id+'/">All '+esc(cat.name)+' tools →</a></div>'+
   '<div class="grid">'+relatedTools(t,4).map(toolCard).join("")+'</div></section>';
  html+='</div>';
  app.innerHTML=html;
@@ -1909,7 +1952,7 @@ function renderWorkspace(t,landing){
   $("#alertArea").innerHTML=msg?'<div class="alert '+kind+'" role="alert">'+icon(kind==="error"?"x":kind==="warn"?"clock":"check",17)+'<span>'+esc(msg)+'</span></div>':"";
  }
  function showDrop(){
-  dropArea.innerHTML='<div class="dropzone" id="dz" role="button" tabindex="0" aria-label="Upload '+(t.multiple?"files":"a file")+'">'+
+  dropArea.innerHTML='<div class="dropzone" id="dz">'+
    '<span class="ic">'+icon(t.multiple?"layers":"upload",25)+'</span>'+
    '<h3>Drag &amp; drop your '+(t.acceptLabel||(t.multiple?"files":"video"))+' here</h3>'+
    '<p>Or browse, or paste from the clipboard. No upload — your video opens instantly on your device. Up to '+MAX_LABEL+' on this device.</p>'+
@@ -2120,7 +2163,7 @@ function renderWorkspace(t,landing){
   if(!t.second)return;
   var area=$("#secondArea");
   if(!S.second){
-   area.innerHTML='<div class="dropzone" id="dz2" role="button" tabindex="0" style="padding:24px 18px">'+
+   area.innerHTML='<div class="dropzone" id="dz2" style="padding:24px 18px">'+
     '<h3 style="font-size:16px;margin-top:0">'+esc(t.second.label)+(t.second.optional?' <span style="color:var(--muted);font-weight:600">(image mode)</span>':"")+'</h3>'+
     '<p>Drag &amp; drop or click to browse. Also processed locally.</p>'+
     '<button class="btn ghost" type="button" id="browse2">Browse file</button></div>';
@@ -2517,7 +2560,7 @@ function renderWorkspace(t,landing){
 function renderSubEditor(t){
  var ws=$("#workspace"),cues=[],fileBase="subtitles";
  ws.innerHTML='<div class="workspace">'+
-  '<div class="dropzone" id="dz" role="button" tabindex="0" style="padding:30px 18px"><span class="ic">'+icon("doc",23)+'</span>'+
+  '<div class="dropzone" id="dz" style="padding:30px 18px"><span class="ic">'+icon("doc",23)+'</span>'+
   '<h3>Drop an SRT or VTT file</h3><p>Or paste subtitle text below. Everything stays in your browser.</p>'+
   '<button class="btn primary" type="button" id="browseBtn">'+icon("upload",15)+' Browse file</button></div>'+
   '<div class="settings"><div class="field" style="grid-column:1/-1"><label for="pasteBox">…or paste subtitle text</label>'+
@@ -2587,7 +2630,7 @@ function renderSubEditor(t){
 function renderSrtVtt(t){
  var ws=$("#workspace"),fileBase="subtitles";
  ws.innerHTML='<div class="workspace">'+
-  '<div class="dropzone" id="dz" role="button" tabindex="0" style="padding:28px 18px"><span class="ic">'+icon("doc",23)+'</span>'+
+  '<div class="dropzone" id="dz" style="padding:28px 18px"><span class="ic">'+icon("doc",23)+'</span>'+
   '<h3>Drop an SRT or VTT file</h3><p>Conversion is instant and happens in your browser.</p>'+
   '<button class="btn primary" type="button" id="browseBtn">'+icon("upload",15)+' Browse file</button></div>'+
   '<div class="settings">'+controlHtml(t.controls[0])+
@@ -2695,13 +2738,13 @@ function buildMega(){
  var mega=$("#megaMenu");
  mega.innerHTML='<div class="mega-in">'+CATEGORIES.map(function(cat){
   return '<div><h4>'+esc(cat.name)+'</h4><ul>'+toolsInCat(cat.id).map(function(t){
-   return '<li><a href="#/tool/'+t.id+'">'+esc(t.name)+'</a></li>';}).join("")+'</ul></div>';
+   return '<li><a href="/tool/'+t.id+'/">'+esc(t.name)+'</a></li>';}).join("")+'</ul></div>';
  }).join("")+'</div>';
  $$("a",mega).forEach(function(a){a.addEventListener("click",function(){mega.hidden=true;$("#megaBtn").setAttribute("aria-expanded","false");});});
 }
 function initTheme(){
- var dark=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;
- document.documentElement.setAttribute("data-theme",dark?"dark":"light");
+ var saved=null;try{saved=localStorage.getItem("abslovid-theme");}catch(e){}
+ document.documentElement.setAttribute("data-theme",saved==="dark"?"dark":"light");
  updateThemeBtn();
 }
 function updateThemeBtn(){
@@ -2713,7 +2756,7 @@ function showCookieBar(){
  if(cookieChoice)return;
  var area=$("#cookieArea");
  area.innerHTML='<div class="cookie-bar" role="dialog" aria-label="Cookie consent">'+
-  '<h3>Cookies &amp; ads</h3><p>AbsloVid currently runs no ads and sets no tracking cookies. Reserved ad slots stay hidden until an ad programme is approved — your choice here controls whether ad scripts may load if that changes. See the <a href="#/page/cookies">Cookie Policy</a>.</p>'+
+  '<h3>Cookies &amp; ads</h3><p>AbsloVid currently runs no ads and sets no tracking cookies. Reserved ad slots stay hidden until an ad programme is approved — your choice here controls whether ad scripts may load if that changes. See the <a href="/page/cookies">Cookie Policy</a>.</p>'+
   '<div id="cookieManage" hidden><p style="margin-top:10px"><label style="display:flex;gap:9px;align-items:center;font-weight:600;color:var(--ink)"><input type="checkbox" id="cookieAds" style="width:19px;height:19px;accent-color:var(--accent)"> Allow advertising cookies (only if ads are ever enabled)</label></p></div>'+
   '<div class="actions"><button class="btn primary" id="cookieAccept">Accept</button>'+
   '<button class="btn ghost" id="cookieReject">Reject</button>'+
@@ -2774,7 +2817,9 @@ document.addEventListener("click",function(e){
 });
 $("#themeBtn").addEventListener("click",function(){
  var cur=document.documentElement.getAttribute("data-theme");
- document.documentElement.setAttribute("data-theme",cur==="dark"?"light":"dark");
+ var next=cur==="dark"?"light":"dark";
+ document.documentElement.setAttribute("data-theme",next);
+ try{localStorage.setItem("abslovid-theme",next);}catch(e){}
  updateThemeBtn();
 });
 document.addEventListener("keydown",function(e){

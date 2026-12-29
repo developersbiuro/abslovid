@@ -10,3 +10,9 @@ Live site: https://vid.abslorank.top/
 - AI tools that need a backend are listed on the Coming soon page, not faked
 
 Partners: [ABSLORANK](https://abslorank.top/) · [AbsloPix - Image & PDF Tools](https://pix.abslorank.top/)
+
+## Redesign 29 Dec 2026
+Premium SaaS redesign: light theme default (manual choice persisted), dark theme optional,
+new palettes, light header/hero, lazy-loaded FFmpeg/JSZip (only when a job starts),
+clean internal URLs, absolute breadcrumb schema, OG/Twitter meta + og.svg,
+no-audio support in Cut, merge error distinction, semantic upload areas.
