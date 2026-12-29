@@ -1299,6 +1299,7 @@ sceneDetector:async function(ctx,ui){
 /* ===== rendering ===== */
 var app=$("#app");
 var pendingFile=null;
+var pendingPreset=null;
 var recentTools=[];
 var cookieChoice=null;
 function setMeta(title,desc,jsonld,robots){
@@ -1317,6 +1318,11 @@ function toolCard(t){
  return '<a class="tool-card'+(t.hot?" hot":"")+'" href="#/tool/'+t.id+'">'+
   '<span class="ic">'+icon(t.icon,20)+'</span><h3>'+esc(t.name)+'</h3><p>'+esc(t.desc)+'</p>'+
   '<span class="go">Open tool <span aria-hidden="true">→</span></span></a>';
+}
+function toolRow(t){
+ return '<a class="tool-row" href="#/tool/'+t.id+'"><span class="ic">'+icon(t.icon,17)+'</span>'+
+  '<span class="meta"><span class="name">'+esc(t.name)+'</span><span class="line">'+esc(t.desc)+'</span></span>'+
+  '<span class="arrow" aria-hidden="true">→</span></a>';
 }
 function faqHtml(faqs){
  return '<div class="faq">'+faqs.map(function(f){
@@ -1337,55 +1343,78 @@ function renderHome(){
   "Compress, trim, convert, merge, crop and extract audio from videos for free. Every tool runs entirely in your browser — no uploads, no sign-up, no watermark.",
   {"@context":"https://schema.org","@type":"WebSite","name":"AbsloVid",
    "description":"Free browser-based video tools. Files never leave your device."});
- var popular=TOOLS.filter(function(t){return t.pop;});
- var html='<section class="hero"><div class="wrap hero-grid"><div>'+
-  '<p class="kicker">00:00:00 · Free · No uploads · No sign-up</p>'+
-  '<h1>All your video tools <span class="u">in one place</span></h1>'+
-  '<p class="sub">Compress, convert, edit and optimize videos right in your browser. Your files never leave your device — there is no upload step at all.</p>'+
-  '<div class="hero-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'+
-  '<input type="search" id="heroSearch" placeholder="Search tools — try “compress” or “mp3”…" aria-label="Search video tools" autocomplete="off">'+
-  '<div class="search-drop" id="heroDrop" hidden></div></div>'+
-  '<div class="chips"><span>Popular:</span>'+
-   ["video-compressor","trim-cut-split","video-to-mp3","video-to-gif","merge-videos"].map(function(id){
-    var t=toolById(id)||landingBySlug(id);return t?'<button class="chip" data-goto="#/tool/'+id+'">'+esc(t.name)+'</button>':"";
-   }).join("")+'</div>'+
-  '<div class="hero-points">'+
-   '<span>'+icon("check",15)+' No sign-up</span>'+
-   '<span>'+icon("lock",15)+' Files never leave your device</span>'+
-   '<span>'+icon("zap",15)+' No watermark</span>'+
+ var popular=TOOLS.filter(function(t){return t.pop&&t.id!=="video-compressor";}).slice(0,6);
+ var comp=toolById("video-compressor");
+ var html='<section class="hero"><div class="wrap hero-grid"><div>' +
+  '<p class="kicker">00:00:00 · Free · No uploads · No sign-up</p>' +
+  '<h1>All your video tools <span class="u">in one place</span></h1>' +
+  '<p class="sub">Compress, convert, edit and optimize videos right in your browser. Your files never leave your device — there is no upload step at all.</p>' +
+  '<div class="hero-drop primary" id="featuredDrop" role="button" tabindex="0" aria-label="Choose a video to compress">' +
+  '<span class="drop-ic">'+icon("upload",26)+'</span>' +
+  '<button class="btn primary big" type="button" id="chooseVideoBtn">Choose video</button>' +
+  '<div class="drop-or">or drop / paste a file here</div>' +
+  '<div class="drop-meta">MP4, MOV, WebM, AVI, MKV &nbsp;|&nbsp; up to 500 MB (200 MB on phones) &nbsp;|&nbsp; runs on your device</div></div>' +
+  '<div class="preset-row" role="group" aria-label="Compress presets">' +
+   [["whatsapp","WhatsApp"],["discord10","Discord (10 MB)"],["email","Email (25 MB)"],["instagram","Instagram"]].map(function(pr){
+    return '<button class="chip preset-chip" data-preset="'+pr[0]+'">'+pr[1]+'</button>';}).join("") +
+  '</div>' +
+  '<div class="hero-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
+  '<input type="search" id="heroSearch" placeholder="Search tools — try “compress” or “mp3”…  ( / )" aria-label="Search video tools" autocomplete="off">' +
+  '<div class="search-drop" id="heroDrop" hidden></div></div>' +
+  '<div class="hero-points">' +
+   '<span>'+icon("check",15)+' No sign-up</span>' +
+   '<span>'+icon("lock",15)+' Files never leave your device</span>' +
+   '<span>'+icon("zap",15)+' No watermark</span>' +
   '</div></div>';
- html+='<div><div class="ui-render" aria-hidden="true">'+
-  '<div class="bar"><span class="dot r"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:6px">abslovid — video compressor</span><span style="margin-left:auto" class="mono">00:01:24:12</span></div>'+
-  '<div class="body"><div class="fileline"><span>holiday-recap.mp4</span><span class="mono">1920×1080 · 1:24</span></div>'+
-  '<div class="thumb"><span class="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="#fff"/></svg></span></div>'+
-  '<div class="strip"><span class="head"></span></div>'+
-  '<div class="sizes"><span class="from">148 MB</span><span aria-hidden="true">→</span><span class="to">21 MB</span><span class="pct">−86%</span></div>'+
-  '<div class="prog"><i></i></div>'+
-  '<div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86% · ~12s left</span></div>'+
-  '</div></div>'+
-  '<div class="hero-drop" id="featuredDrop" role="button" tabindex="0" aria-label="Drop a video to compress it">'+
-  '<div class="big">Drop a video here to compress it</div><div class="small">or click to browse, or paste — no upload, it opens instantly on your device · MP4, MOV, WebM, MKV, AVI · up to '+MAX_LABEL+'</div></div>'+
-  '</div></div><div class="ruler"></div></section>';
+ html+='<div><div class="ui-render" aria-hidden="true">' +
+  '<span class="example-pill">Example</span>' +
+  '<div class="bar"><span class="dot r"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:6px">abslovid — video compressor</span><span style="margin-left:auto" class="mono">00:01:24:12</span></div>' +
+  '<div class="body"><div class="fileline"><span>holiday-recap.mp4</span><span class="mono">1920×1080 · 1:24</span></div>' +
+  '<div class="thumb"><span class="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="#fff"/></svg></span></div>' +
+  '<div class="strip"><span class="head"></span></div>' +
+  '<div class="sizes"><span class="from">148 MB</span><span aria-hidden="true">→</span><span class="to">21 MB</span><span class="pct">−86%</span></div>' +
+  '<div class="prog"><i></i></div>' +
+  '<div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86% · ~12s left</span></div>' +
+  '</div></div></div></div><div class="ruler"></div></section>';
+ html+='<nav class="catbar" aria-label="Tool categories"><div class="wrap catbar-in">' +
+  CATEGORIES.map(function(c){return '<button data-scrollto="sec-'+c.id+'">'+esc(c.name)+'</button>';}).join("") +
+  '<button data-scrollto="sec-coming">Coming soon</button></div></nav>';
 
  html+='<div class="wrap">';
  if(recentTools.length){
   html+='<section class="block"><div class="sec-head"><div><h2>Recently used</h2></div></div><div class="alt-links" style="margin-top:0">'+
    recentTools.map(function(id){var t=toolById(id);return t?'<a href="#/tool/'+id+'">'+esc(t.name)+'</a>':"";}).join("")+'</div></section>';
  }
- html+='<section class="block"><div class="sec-head"><div><h2>Popular tools</h2>'+
-  '<p>The jobs people come here for most. Every one runs locally in your browser.</p></div>'+
-  '<a class="more" href="#/tools">Browse all tools →</a></div>'+
-  '<div class="grid">'+popular.map(toolCard).join("")+'</div></section>';
+ html+='<section class="block"><div class="sec-head"><div><h2>Popular tools</h2>' +
+  '<p>The jobs people come here for most. Every one runs locally in your browser.</p></div>' +
+  '<a class="more" href="#/tools">Browse all tools →</a></div>' +
+  '<div class="featured-card"><div class="fc-main"><span class="ic">'+icon(comp.icon,24)+'</span>' +
+  '<div><p class="tc">FLAGSHIP · EDIT</p><h3>'+esc(comp.name)+'</h3><p>'+esc(comp.desc)+'</p>' +
+  '<div class="preset-row light" role="group" aria-label="Compressor presets">' +
+   [["whatsapp","WhatsApp"],["discord10","Discord (10 MB)"],["email","Email (25 MB)"],["instagram","Instagram"]].map(function(pr){
+    return '<button class="chip preset-chip" data-preset="'+pr[0]+'">'+pr[1]+'</button>';}).join("") +
+  '</div></div></div>' +
+  '<div class="fc-preview" aria-hidden="true"><span class="example-pill">Example</span>' +
+  '<div class="sizes"><span class="from">148 MB</span><span>→</span><span class="to">21 MB</span><span class="pct">−86%</span></div>' +
+  '<div class="prog"><i></i></div><div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86%</span></div></div>' +
+  '<a class="btn primary" href="#/tool/video-compressor">Open compressor</a></div>' +
+  '<div class="grid medium-grid">'+popular.map(toolCard).join("")+'</div></section>';
 
  CATEGORIES.forEach(function(cat){
   var tools=toolsInCat(cat.id);
-  html+='<div class="ruler" style="margin-top:34px"></div><section class="block" style="padding-top:26px">'+
+  html+='<div class="ruler" style="margin-top:34px"></div><section class="block cat-sec" id="sec-'+cat.id+'" style="padding-top:26px">'+
    '<div class="sec-head"><div><p class="tc">'+esc(cat.name.toUpperCase())+' · '+tools.length+' TOOLS</p><h2 style="margin-top:6px">'+esc(cat.name)+'</h2><p>'+esc(cat.blurb)+'</p></div>'+
-   '<a class="more" href="#/category/'+cat.id+'">View all →</a></div>'+
-   '<div class="grid">'+tools.slice(0,4).map(toolCard).join("")+'</div></section>';
+   '<a class="more" href="#/category/'+cat.id+'">View all →</a></div>';
+  if(cat.id==="convert"){
+   html+='<div class="conv-row"><span class="conv-label">Popular conversions:</span>'+
+    [["mov-to-mp4","MOV to MP4"],["mkv-to-mp4","MKV to MP4"],["avi-to-mp4","AVI to MP4"],["mp4-to-mov","MP4 to MOV"],["video-to-webm","Video to WebM"]].map(function(c){
+     return '<a class="conv-chip" href="#/tool/'+c[0]+'">'+c[1]+'</a>';}).join("")+
+    '<a class="conv-chip" href="#/tool/video-converter">WebM to MP4</a></div>';
+  }
+  html+='<div class="tool-rows">'+tools.map(toolRow).join("")+'</div></section>';
  });
 
- html+='<div class="ruler" style="margin-top:34px"></div><section class="block" style="padding-top:26px">'+
+ html+='<div class="ruler" style="margin-top:34px"></div><section class="block cat-sec" id="sec-coming" style="padding-top:26px">'+
   '<div class="sec-head"><div><h2>Coming soon</h2><p>AI tools that need a GPU model or an external API. Listed honestly, with working alternatives — no fake processing buttons.</p></div>'+
   '<a class="more" href="#/coming-soon">See the list →</a></div>'+
   '<div class="alt-links" style="margin-top:0">'+COMING_SOON.slice(0,6).map(function(c){
@@ -1416,9 +1445,33 @@ function renderHome(){
 
  attachSearch($("#heroSearch"),$("#heroDrop"));
  $$("[data-goto]").forEach(function(b){b.addEventListener("click",function(){location.hash=b.getAttribute("data-goto");});});
+ $$("[data-preset]").forEach(function(b){b.addEventListener("click",function(){pendingPreset=b.getAttribute("data-preset");location.hash="#/tool/video-compressor";});});
+ var catBtns=$$("[data-scrollto]");
+ catBtns.forEach(function(b,i){
+  b.addEventListener("click",function(){
+   var el=document.getElementById(b.getAttribute("data-scrollto"));
+   if(el)el.scrollIntoView({behavior:"smooth",block:"start"});
+  });
+  b.addEventListener("keydown",function(e){
+   if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
+    e.preventDefault();
+    var n=catBtns[(i+(e.key==="ArrowRight"?1:-1)+catBtns.length)%catBtns.length];n.focus();
+   }
+  });
+ });
+ if(window.IntersectionObserver){
+  var spy=new IntersectionObserver(function(entries){
+   entries.forEach(function(en){
+    if(en.isIntersecting)catBtns.forEach(function(b){b.classList.toggle("on",b.getAttribute("data-scrollto")===en.target.id);});
+   });
+  },{rootMargin:"-30% 0px -60% 0px"});
+  $$(".cat-sec").forEach(function(sec){spy.observe(sec);});
+ }
  var drop=$("#featuredDrop");
  function takeFile(file){if(!file)return;pendingFile=file;location.hash="#/tool/video-compressor";}
  drop.addEventListener("click",function(){pickFile(VIDEO_ACCEPT,false,takeFile);});
+ var chooseBtn=$("#chooseVideoBtn");
+ if(chooseBtn)chooseBtn.addEventListener("click",function(e){e.stopPropagation();pickFile(VIDEO_ACCEPT,false,takeFile);});
  drop.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();pickFile(VIDEO_ACCEPT,false,takeFile);}});
  ["dragover","dragenter"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("drag");});});
  ["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("drag");});});
@@ -1622,7 +1675,7 @@ dmca:{title:"DMCA & Copyright",lead:"AbsloVid processes files on the user\'s own
  '<h2>Your responsibilities</h2><p>Users are responsible for having the rights to the videos they process. Do not use these tools to infringe copyright.</p>'+
  '<h2>Notices</h2><p>If you believe material on this site itself (guides, text, images) infringes your copyright, contact us via the <a href="#/page/contact">Contact</a> page with the URL, a description of the work, and your contact details. We will review and respond promptly.</p>'},
 licenses:{title:"Open Source & Licenses",lead:"AbsloVid stands on open-source work. Credit where it is due.",
- body:'<h2>FFmpeg</h2><p>Video processing uses <strong>FFmpeg</strong> via the <strong>FFmpeg.wasm</strong> WebAssembly build (@ffmpeg/ffmpeg, @ffmpeg/core, @ffmpeg/util). FFmpeg is licensed under the GNU Lesser General Public License (LGPL) v2.1 or later, with some components under the GNU General Public License (GPL). Source: ffmpeg.org and github.com/ffmpegwasm/ffmpeg.wasm.</p>'+
+ body:'<p class="mono">engine: FFmpeg.wasm · single-threaded core by default (multi-threaded when cross-origin isolation is available)</p><h2>FFmpeg</h2><p>Video processing uses <strong>FFmpeg</strong> via the <strong>FFmpeg.wasm</strong> WebAssembly build (@ffmpeg/ffmpeg, @ffmpeg/core, @ffmpeg/util). FFmpeg is licensed under the GNU Lesser General Public License (LGPL) v2.1 or later, with some components under the GNU General Public License (GPL). Source: ffmpeg.org and github.com/ffmpegwasm/ffmpeg.wasm.</p>'+
  '<h2>Codecs and libraries inside the core</h2><ul><li><strong>libx264</strong> — H.264 encoder, GPL v2 or later.</li><li><strong>libvpx</strong> — VP8/VP9 encoder, BSD-style licence.</li><li><strong>libmp3lame</strong> — MP3 encoder, LGPL.</li><li><strong>libvorbis / libopus</strong> — audio codecs, BSD-style licences.</li><li><strong>libwebp</strong> — WebP, BSD-style licence.</li><li><strong>FreeType / FriBidi / libass</strong> — text rendering for captions and titles.</li><li><strong>DejaVu Sans</strong> — caption font, permissive licence.</li></ul>'+
  '<h2>Other libraries</h2><ul><li><strong>JSZip</strong> — ZIP creation for multi-file results, MIT/GPLv3 dual licence.</li>'+
  '<li><strong>Fonts</strong> — Bricolage Grotesque, Manrope and IBM Plex Mono, SIL Open Font License.</li></ul>'+
@@ -2452,6 +2505,7 @@ function renderWorkspace(t,landing){
  $("#resetBtn").addEventListener("click",resetAll);
  showDrop();drawSecond();
  if(landing)Object.keys(landing.preset).forEach(function(k){setControl(k,landing.preset[k]);});
+ if(pendingPreset&&t.id==="video-compressor"){var pp=pendingPreset;pendingPreset=null;setControl("preset",pp);applyPreset(pp);updateEstimate();}
  updateProcessBtn();
  if(pendingFile&&!t.multiple){
   var pf=pendingFile;pendingFile=null;addFiles([pf]);
@@ -2722,11 +2776,32 @@ $("#themeBtn").addEventListener("click",function(){
  document.documentElement.setAttribute("data-theme",cur==="dark"?"light":"dark");
  updateThemeBtn();
 });
+document.addEventListener("keydown",function(e){
+ if(e.key==="/"&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)&&!document.activeElement.isContentEditable){
+  e.preventDefault();
+  var hs=$("#heroSearch");
+  if(hs){hs.focus();hs.scrollIntoView({block:"center"});}
+  else{location.hash="#/";setTimeout(function(){var h=$("#heroSearch");if(h)h.focus();},60);}
+ }
+ if(e.key==="Escape"){
+  var mega=$("#megaMenu");
+  if(mega&&!mega.hidden){mega.hidden=true;$("#megaBtn").setAttribute("aria-expanded","false");$("#megaBtn").focus();}
+ }
+});
+$("#megaBtn").addEventListener("keydown",function(e){
+ if(e.key==="ArrowDown"){e.preventDefault();var mega=$("#megaMenu");mega.hidden=false;this.setAttribute("aria-expanded","true");var first=$("a",mega);if(first)first.focus();}
+});
+var msb=$("#mobileSearchBtn");
+if(msb)msb.addEventListener("click",function(){
+ var hs=$("#heroSearch");
+ if(hs){hs.focus();hs.scrollIntoView({block:"center"});}
+ else{location.hash="#/";setTimeout(function(){var h=$("#heroSearch");if(h)h.focus();},60);}
+});
 attachSearch($("#headerSearch"),$("#headerDrop"));
 buildMega();
 initTheme();
 $("#year").textContent=new Date().getFullYear();
-if(typeof crossOriginIsolated!=="undefined"&&crossOriginIsolated)$("#engineNote").textContent="multi-threaded core available";
+/* engine note now lives on the Open Source Licenses page */
 route();
 showCookieBar();
 
