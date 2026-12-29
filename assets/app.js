@@ -94,12 +94,13 @@ var TOOLS=[
  controls:[
   seg("preset","Preset",[["custom","Custom"],["email","Email · 25 MB"],["whatsapp","WhatsApp"],["discord10","Discord · 10 MB"],["discord25","Discord · 25 MB"],["instagram","Instagram"],["tiktok","TikTok"],["youtube","YouTube"]],"custom","Presets set target size, resolution and format for you. You can still adjust everything after."),
   seg("targetChip","Target size (one tap)",[["none","No target"],["5","5 MB"],["10","10 MB"],["16","16 MB"],["25","25 MB"],["custom","Custom"]],"none","Pick a size and the encoder aims to land at or under it — for example 30 MB → 5 MB. Resolution is suggested automatically from the resulting bitrate."),
+  rng("reducePct","Reduce size by",0,95,50,"%","Drag to choose how much smaller you want it — 30 MB at 83% becomes about 5 MB. The estimated output size below updates live. Or type any exact target size in MB further down."),
   seg("level","Compression level",[["low","Low"],["medium","Medium"],["high","High"],["custom","Custom"]],"medium","Low keeps the most quality. High makes the smallest file."),
   rng("quality","Quality (CRF-based)",10,100,78,"%","Default is visually near-identical (CRF ~23). Higher quality means a larger file. Used when bitrate mode is Auto."),
   sel("res","Resolution",[["orig","Original"],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"]],"orig","Downscaling is the fastest way to shrink a big video. Videos are never upscaled."),
   sel("format","Output format",[["mp4","MP4 · H.264 (recommended)"],["webm","WebM · VP8"]],"mp4"),
   seg("mode","Bitrate mode",[["auto","Auto (quality)"],["target","Target file size"],["custom","Custom bitrate"]],"auto"),
-  numC("targetMB","Target file size (MB)",10,"Only used in Target file size mode. Bitrate is calculated from your video's length."),
+  numC("targetMB","…or exact target size (MB)",10,"Type any size you want — 5, 7.5, 12, whatever you need. Estimated output and quality update as you type."),
   {k:"advanced",type:"advanced",label:"Advanced — FPS & bitrate",controls:[
     sel("fps","Frame rate",[["orig","Original"],["60","60 fps"],["30","30 fps"],["24","24 fps"],["15","15 fps"]],"orig","Lowering fps shrinks the file, especially for screen recordings."),
     numC("bitrate","Video bitrate (kbps)",1500,"Only used in Custom bitrate mode. 800–2500 kbps suits most 720p video."),
@@ -2147,11 +2148,25 @@ function renderWorkspace(t,landing){
    var c=flattenControls(t.controls).filter(function(x){return x.k===r.getAttribute("data-k");})[0];
    var label=$('[data-range-val="'+r.getAttribute("data-k")+'"]');
    if(label)label.textContent=r.value+(c&&c.unit?c.unit:"");
+   if(t.id==="video-compressor"&&r.getAttribute("data-k")==="reducePct"&&S.files.length){
+    var origMB=S.files[0].size/1024/1024;
+    var tMB=Math.max(0.1,Math.round(origMB*(1-(+r.value)/100)*10)/10);
+    setControl("mode","target");setControl("targetMB",tMB);
+    var chip=$('[data-seg="targetChip"]');if(chip)$$("button",chip).forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v")==="custom");});
+   }
    updateEstimate();
    if(t.liveColor)applyLiveColor();
   });
  });
  $$("select,input",ws).forEach(function(el){
+  el.addEventListener("input",function(){
+   if(t.id==="video-compressor"&&el.getAttribute("data-k")==="targetMB"&&S.files.length&&+el.value>0){
+    setControl("mode","target");
+    var pct=Math.round(clamp((1-(+el.value)/(S.files[0].size/1024/1024))*100,0,95));
+    var slider=$("#ctl-reducePct");if(slider){slider.value=pct;var rl=$('[data-range-val="reducePct"]');if(rl)rl.textContent=pct+"%";}
+   }
+   updateEstimate();
+  });
   el.addEventListener("change",function(){
    updateEstimate();
    if(S.syncCropBox)S.syncCropBox();
@@ -2203,7 +2218,7 @@ function renderWorkspace(t,landing){
     extra+="<br><span style='font-size:13px;color:var(--warning);font-weight:700'>Warning: "+num(v.targetMB,10)+" MB for a "+fmtTime(dur)+" video is very aggressive and will visibly reduce quality.</span> <span style='font-size:13px'>Consider the "+alt+" MB target instead for a cleaner result.</span>";
    }
   }
-  box.innerHTML="Original: <b>"+fmtBytes(orig)+"</b> · Estimated output: <b>~"+fmtBytes(est)+"</b>"+
+  box.innerHTML="Estimated output size: <b style='font-size:18px'>~"+fmtBytes(est)+"</b> · Original: <b>"+fmtBytes(orig)+"</b>"+
    (pct>0?" · about <b>"+pct+"% smaller</b>":"")+"<br><span style='font-size:13px;color:var(--muted)'>"+note+"</span>"+extra;
  }
  function updateProcessBtn(){
