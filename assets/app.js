@@ -214,7 +214,7 @@ var TOOLS=[
     "Re-encoded: MP4, H.264 CRF 20, AAC audio. Cropping discards the pixels outside the box.");
  }},
 
-{id:"resize-video",name:"Resize / Resolution / Aspect Ratio",cat:"edit",icon:"resize",pop:true,kind:"ffmpeg",label:"Resize video",
+{id:"resize-video",name:"Resize / Resolution / Aspect Ratio",seoTitle:"Resize Video",cat:"edit",icon:"resize",pop:true,kind:"ffmpeg",label:"Resize video",
  desc:"Exact pixel dimensions, a standard resolution (1080p, 720p…), or a new aspect ratio with crop or padding — pick the mode that matches your spec.",
  keywords:"resize resolution aspect ratio dimensions 1080p 720p scale",
  controls:[
@@ -304,7 +304,7 @@ var TOOLS=[
   return spec(["-i",c.inp,"-vf","reverse","-an"].concat(x264(20),faststart("mp4"),[out]),out,"Re-encoded video only, no audio track.");
  }},
 
-{id:"adjust-colors",name:"Adjust Colors & Filters",cat:"edit",icon:"sun",kind:"ffmpeg",label:"Apply adjustments",liveColor:true,
+{id:"adjust-colors",name:"Adjust Colors & Filters",seoTitle:"Adjust Colors",cat:"edit",icon:"sun",kind:"ffmpeg",label:"Apply adjustments",liveColor:true,
  desc:"Brightness, contrast and saturation with a live preview, plus one-click looks: black & white, sepia, vintage, vivid, warm, cool, invert, blur, sharpen.",
  keywords:"brightness contrast saturation filter color vintage sepia grayscale",
  controls:[
@@ -416,7 +416,7 @@ var TOOLS=[
  }},
 
 /* ===== AUDIO ===== */
-{id:"video-to-audio",name:"Video to MP3 / WAV / Extract Audio",cat:"audio",icon:"audio",pop:true,hot:true,kind:"ffmpeg",label:"Extract audio",
+{id:"video-to-audio",name:"Video to MP3 / WAV / Extract Audio",seoTitle:"Video to MP3 / WAV",cat:"audio",icon:"audio",pop:true,hot:true,kind:"ffmpeg",label:"Extract audio",
  desc:"Pull the sound track out of any video as MP3, WAV, AAC, M4A, OGG or FLAC — a lecture, a song, a voice note, ready to play anywhere.",
  keywords:"mp3 wav aac extract audio music song convert sound",
  controls:[
@@ -477,7 +477,7 @@ var TOOLS=[
   return spec(args.concat(faststart("mp4"),[out]),out,"Video stream copied without re-encoding; audio replaced (AAC 160 kbps).");
  }},
 
-{id:"volume-changer",name:"Volume Changer & Booster",cat:"audio",icon:"volume",kind:"ffmpeg",label:"Change volume",
+{id:"volume-changer",name:"Volume Changer & Booster",seoTitle:"Volume Changer",cat:"audio",icon:"volume",kind:"ffmpeg",label:"Change volume",
  desc:"Make a quiet video louder or turn a loud one down. Boosts up to +20 dB use a limiter so peaks do not clip and distort.",
  keywords:"volume louder quieter amplify boost gain db",
  controls:[
@@ -646,7 +646,7 @@ var TOOLS=[
   return spec(["-ss",String(Math.max(0,num(c.vals.time,0))),"-i",c.inp,"-frames:v","1","-update","1",out],out,"Single lossless PNG frame at full source resolution.");
  }},
 
-{id:"thumbnail-maker",name:"Screenshot / Thumbnail Maker",cat:"thumbs",icon:"camera",kind:"custom",handler:"thumbMaker",label:"Make thumbnail",
+{id:"thumbnail-maker",name:"Screenshot / Thumbnail Maker",seoTitle:"Thumbnail Maker",cat:"thumbs",icon:"camera",kind:"custom",handler:"thumbMaker",label:"Make thumbnail",
  desc:"Pick the best frame, add a bold title, and download a 1280×720 thumbnail for YouTube — or capture plain screenshots frame by frame.",
  keywords:"thumbnail youtube cover title frame screenshot capture",
  controls:[
@@ -667,7 +667,7 @@ var TOOLS=[
   chkC("loop","Loop forever",true)
  ]},
 
-{id:"youtube-thumbnail",name:"YouTube Thumbnail Extractor",cat:"thumbs",icon:"image",kind:"custom",handler:"ytThumb",noFile:true,
+{id:"youtube-thumbnail",name:"YouTube Thumbnail Extractor",seoTitle:"YouTube Thumbnail",cat:"thumbs",icon:"image",kind:"custom",handler:"ytThumb",noFile:true,
  desc:"Paste a YouTube video link to view and download its public thumbnail images in every available size, including full HD when it exists. Thumbnails only — this site does not download videos.",
  keywords:"youtube thumbnail download hd cover image",
  controls:[txtC("url","YouTube video URL or ID","","A watch, youtu.be, Shorts or embed link — or the 11-character video ID.")]}
@@ -1437,7 +1437,7 @@ function renderHome(){
   '<div class="fc-preview" aria-hidden="true"><span class="example-pill">Example</span>' +
   '<div class="sizes"><span class="from">148 MB</span><span>→</span><span class="to">21 MB</span><span class="pct">−86%</span></div>' +
   '<div class="prog"><i></i></div><div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86%</span></div></div>' +
-  '<a class="btn primary" href="/tool/video-compressor">Open compressor</a></div>' +
+  '<a class="btn primary" href="/tool/video-compressor/">Open compressor</a></div>' +
   '<div class="grid medium-grid">'+popular.map(toolCard).join("")+'</div></section>';
 
  CATEGORIES.forEach(function(cat){
@@ -1449,7 +1449,7 @@ function renderHome(){
    html+='<div class="conv-row"><span class="conv-label">Popular conversions:</span>'+
     [["mov-to-mp4","MOV to MP4"],["mkv-to-mp4","MKV to MP4"],["avi-to-mp4","AVI to MP4"],["mp4-to-mov","MP4 to MOV"],["video-to-webm","Video to WebM"]].map(function(c){
      return '<a class="conv-chip" href="/tool/'+c[0]+'/">'+c[1]+'</a>';}).join("")+
-    '<a class="conv-chip" href="/tool/video-converter">WebM to MP4</a></div>';
+    '<a class="conv-chip" href="/tool/video-converter/">WebM to MP4</a></div>';
   }
   html+='<div class="tool-rows">'+tools.map(toolRow).join("")+'</div></section>';
  });
@@ -1587,20 +1587,20 @@ function renderComingSoon(){
 }
 
 var GUIDES=[
-{slug:"compress-video-for-whatsapp",mins:4,title:"How to compress a video for WhatsApp (without it looking awful)",
+{slug:"compress-video-for-whatsapp",mins:4,title:"How to compress a video for WhatsApp",
  summary:"WhatsApp re-compresses everything you send. Shrink the file yourself first and you keep control of the quality.",
  body:'<p>WhatsApp accepts videos up to about 2 GB, but that is not the real limit — the real limit is what it does to your video on the way. Anything you send as a regular video message gets re-encoded hard, and a big 4K file often comes out the other side softer than a well-made 720p file would have.</p>'+
- '<h2>The short version</h2><ol><li>Open the <a href="/tool/video-compressor">Video Compressor</a> and drop your video in.</li><li>Pick the <strong>WhatsApp</strong> preset. It caps resolution at 720p and targets a sensible bitrate.</li><li>Download and send. If it still looks soft, the original was probably dark or shaky — compression struggles with both.</li></ol>'+
+ '<h2>The short version</h2><ol><li>Open the <a href="/tool/video-compressor/">Video Compressor</a> and drop your video in.</li><li>Pick the <strong>WhatsApp</strong> preset. It caps resolution at 720p and targets a sensible bitrate.</li><li>Download and send. If it still looks soft, the original was probably dark or shaky — compression struggles with both.</li></ol>'+
  '<h2>Why 720p beats 4K here</h2><p>Most people watch WhatsApp video on a phone screen, often not full-screen. At that size, a clean 720p encode and a mangled 4K encode look the same — except the 720p file sends in seconds and does not eat the receiver\'s data. Resolution is the most expensive thing in a video file; giving some of it up is the fastest honest way to shrink.</p>'+
  '<h2>If quality really matters</h2><p>Send the file as a <strong>document</strong> instead of a video message. WhatsApp does not re-encode documents, so the receiver gets your exact file. Compress to a reasonable size first anyway — a 400 MB document is still a 400 MB download for them.</p>'+
  '<h2>Settings that work</h2><ul><li><strong>Talking heads and family clips:</strong> 720p, Medium compression.</li><li><strong>Screen recordings:</strong> 720p and drop the frame rate to 24 or 15 fps in the Advanced panel — text stays readable and the file shrinks a lot.</li><li><strong>Anything with confetti, water or trees in wind:</strong> keep quality higher. Fine random detail is what compression destroys first.</li></ul>'},
 {slug:"compress-video-for-discord-and-email",mins:4,title:"Compress video for Discord and email size limits",
  summary:"Discord's 10 MB and email's 25 MB caps are hard walls. Target-size compression gets you under them on the first try.",
  body:'<p>Two limits cause most “file too large” errors: Discord\'s 10 MB upload cap on free accounts (25 MB in some cases) and the roughly 25 MB attachment limit most email providers enforce. Guessing quality sliders against a hard cap wastes time — you want the encoder to aim at a size.</p>'+
- '<h2>Use target-size mode</h2><ol><li>Open the <a href="/tool/video-compressor">Video Compressor</a>.</li><li>Pick the <strong>Discord · 10 MB</strong>, <strong>Discord · 25 MB</strong> or <strong>Email · 25 MB</strong> preset. It switches to target-size mode and calculates the bitrate from your video\'s length.</li><li>Download. The result lands at or just under the cap.</li></ol>'+
- '<h2>When the maths gets ugly</h2><p>Target size divides a fixed budget by duration. Ten megabytes over 30 seconds is comfortable; over five minutes it is about 270 kbps total, which will look rough at any resolution. Your options, in order of how much they help:</p><ul><li><strong>Trim it.</strong> Half the length is double the bitrate. The <a href="/tool/trim-cut-split">Trim / Cut / Split</a> tool exists for exactly this.</li><li><strong>Drop resolution</strong> to 480p or 360p so the remaining bits are not spread over pixels nobody can see.</li><li><strong>Drop frame rate</strong> to 24 or 15 fps for screen recordings and slideshows.</li><li><strong>Split it</strong> into parts under the cap and send several messages.</li></ul>'+
+ '<h2>Use target-size mode</h2><ol><li>Open the <a href="/tool/video-compressor/">Video Compressor</a>.</li><li>Pick the <strong>Discord · 10 MB</strong>, <strong>Discord · 25 MB</strong> or <strong>Email · 25 MB</strong> preset. It switches to target-size mode and calculates the bitrate from your video\'s length.</li><li>Download. The result lands at or just under the cap.</li></ol>'+
+ '<h2>When the maths gets ugly</h2><p>Target size divides a fixed budget by duration. Ten megabytes over 30 seconds is comfortable; over five minutes it is about 270 kbps total, which will look rough at any resolution. Your options, in order of how much they help:</p><ul><li><strong>Trim it.</strong> Half the length is double the bitrate. The <a href="/tool/trim-cut-split/">Trim / Cut / Split</a> tool exists for exactly this.</li><li><strong>Drop resolution</strong> to 480p or 360p so the remaining bits are not spread over pixels nobody can see.</li><li><strong>Drop frame rate</strong> to 24 or 15 fps for screen recordings and slideshows.</li><li><strong>Split it</strong> into parts under the cap and send several messages.</li></ul>'+
  '<h2>Email specifically</h2><p>Attachments also grow by about a third in transit due to encoding overhead, so aim for 18–20 MB against a 25 MB limit. For anything longer than a couple of minutes, a download link beats an attachment every time.</p>'},
-{slug:"mp4-vs-mov-vs-webm",mins:5,title:"MP4 vs MOV vs WebM: which format should you actually use?",
+{slug:"mp4-vs-mov-vs-webm",mins:5,title:"MP4 vs MOV vs WebM: which format to use?",
  summary:"They are containers, not quality settings. Here is what each one is for, and when converting helps.",
  body:'<p>MP4, MOV and WebM are <strong>containers</strong> — boxes that hold video and audio streams. The quality lives in the codec inside the box (usually H.264 in MP4/MOV, VP8/VP9 in WebM) and the bitrate it was given. Converting between containers always re-encodes here, so convert because something requires it, not because a format sounds better.</p>'+
  '<table><tr><th>Format</th><th>Typical codec</th><th>Use it for</th><th>Watch out</th></tr>'+
@@ -1610,12 +1610,12 @@ var GUIDES=[
  '<tr><td><strong>MKV</strong></td><td>Anything, many tracks</td><td>Archiving with multiple audio/subtitle tracks</td><td>Phones, TVs and upload forms often refuse it.</td></tr>'+
  '<tr><td><strong>AVI</strong></td><td>Legacy codecs</td><td>Old recordings and players</td><td>Large files, poor modern support. Convert it.</td></tr></table>'+
  '<h2>Practical rules</h2><ul><li>Sending or uploading anywhere: <strong>MP4</strong>.</li><li>Editing on a Mac timeline: MOV is fine, MP4 also works.</li><li>Embedding on a website you control: WebM with an MP4 fallback.</li><li>Archiving with subtitles and two languages: MKV.</li></ul>'+
- '<p>The <a href="/tool/video-converter">Video Converter</a> handles all of these, and the landing pages for <a href="/tool/mov-to-mp4">MOV to MP4</a>, <a href="/tool/mkv-to-mp4">MKV to MP4</a> and <a href="/tool/video-to-webm">Video to WebM</a> explain the trade-offs for each direction. Every result states the codec and container used, so you know exactly what you got.</p>'},
+ '<p>The <a href="/tool/video-converter/">Video Converter</a> handles all of these, and the landing pages for <a href="/tool/mov-to-mp4/">MOV to MP4</a>, <a href="/tool/mkv-to-mp4/">MKV to MP4</a> and <a href="/tool/video-to-webm/">Video to WebM</a> explain the trade-offs for each direction. Every result states the codec and container used, so you know exactly what you got.</p>'},
 {slug:"how-to-trim-a-video",mins:3,title:"How to trim a video (and cut out the middle)",
  summary:"Keep the good part, remove the mistake, or split a long recording — with frame-accurate cuts.",
  body:'<p>Trimming sounds trivial until the cut lands half a second late because the editor snapped to a keyframe. AbsloVid re-encodes, so cuts are frame-accurate: where you set the time is where the video starts.</p>'+
- '<h2>Trim the ends</h2><ol><li>Open <a href="/tool/trim-cut-split">Trim / Cut / Split</a> and add your video.</li><li>Play the preview. Press <kbd>[</kbd> at the moment the clip should start and <kbd>]</kbd> where it should end — or drag on the timeline, or type exact seconds.</li><li>Process and download.</li></ol>'+
- '<h2>Cut out the middle</h2><p>Switch to <strong>Cut out the middle</strong> mode, set the start and end of the section to remove — a fluffed line, an ad break, a long pause — and the parts before and after are joined. For removing many small pauses automatically, the <a href="/tool/silence-remover">Silence Remover</a> detects them for you.</p>'+
+ '<h2>Trim the ends</h2><ol><li>Open <a href="/tool/trim-cut-split/">Trim / Cut / Split</a> and add your video.</li><li>Play the preview. Press <kbd>[</kbd> at the moment the clip should start and <kbd>]</kbd> where it should end — or drag on the timeline, or type exact seconds.</li><li>Process and download.</li></ol>'+
+ '<h2>Cut out the middle</h2><p>Switch to <strong>Cut out the middle</strong> mode, set the start and end of the section to remove — a fluffed line, an ad break, a long pause — and the parts before and after are joined. For removing many small pauses automatically, the <a href="/tool/silence-remover/">Silence Remover</a> detects them for you.</p>'+
  '<h2>Split a long video</h2><p><strong>Split into parts</strong> mode takes either explicit split points (30, 75, 120 seconds…) or a fixed part length, and delivers a ZIP. Useful for upload caps and status-length clips.</p>'+
  '<h2>One honest caveat</h2><p>Re-encoding costs a little quality and some time. That is the price of frame accuracy in a browser. At the settings used here (H.264 CRF 20) the loss is hard to see, and your original file is never touched.</p>'},
 {slug:"video-bitrate-explained",mins:5,title:"Video bitrate explained, with numbers you can use",
@@ -1627,7 +1627,7 @@ var GUIDES=[
  '<tr><td>720p</td><td>2500 kbps</td><td>~20 MB</td></tr><tr><td>1080p</td><td>5000 kbps</td><td>~38 MB</td></tr>'+
  '<tr><td>4K</td><td>15000 kbps</td><td>~113 MB</td></tr></table>'+
  '<p>These assume ordinary content at 30 fps. Fast motion, confetti, water and film grain need more; a static talking head needs less. Audio at 128 kbps AAC is transparent for most purposes; 64 kbps is fine for speech.</p>'+
- '<h2>Bitrate vs quality (CRF) mode</h2><p>Fixed bitrate gives a predictable size and unpredictable quality. CRF (constant rate factor) does the opposite: predictable quality, size varies with content. Use CRF — the quality slider in the <a href="/tool/video-compressor">Video Compressor</a> — when you care how it looks. Use target size or custom bitrate when a hard cap decides for you.</p>'+
+ '<h2>Bitrate vs quality (CRF) mode</h2><p>Fixed bitrate gives a predictable size and unpredictable quality. CRF (constant rate factor) does the opposite: predictable quality, size varies with content. Use CRF — the quality slider in the <a href="/tool/video-compressor/">Video Compressor</a> — when you care how it looks. Use target size or custom bitrate when a hard cap decides for you.</p>'+
  '<h2>The two levers people forget</h2><ul><li><strong>Frame rate.</strong> 60 fps needs roughly 1.5× the bitrate of 30 fps for the same quality. Screen recordings rarely need more than 24.</li><li><strong>Resolution.</strong> Halving width and height quarters the pixels. A clean 720p beats a starved 1080p every time.</li></ul>'},
 {slug:"make-a-gif-from-a-video",mins:4,title:"How to make a GIF from a video that is not 40 MB",
  summary:"GIF is an old format with a 256-colour limit. Palette, width, frame rate and length decide whether yours is usable.",
@@ -1635,12 +1635,12 @@ var GUIDES=[
  '<ol><li><strong>Length.</strong> 3–6 seconds is the sweet spot. Every extra second is another set of frames.</li>'+
  '<li><strong>Width.</strong> 480 px looks right in chats and posts. 640 px is for when detail matters. Original width is almost never worth it.</li>'+
  '<li><strong>Frame rate.</strong> 12 fps reads as smooth for most clips; 10 fps is smaller; 15–20 fps only for fast action.</li>'+
- '<li><strong>Palette.</strong> A palette built from your actual clip (which the <a href="/tool/video-to-gif">Video to GIF</a> tool does) keeps colours faithful instead of forcing them into a generic web palette.</li></ol>'+
- '<h2>When not to use GIF</h2><p>If the clip is longer than about eight seconds, has sound, or needs to look genuinely good, send MP4 or WebM instead — platforms loop them like GIFs at a tenth of the size. The <a href="/tool/gif-to-video">GIF to Video</a> tool converts in that direction, and <a href="/tool/gif-maker">GIF Maker</a> builds GIFs from image sets.</p>'+
+ '<li><strong>Palette.</strong> A palette built from your actual clip (which the <a href="/tool/video-to-gif/">Video to GIF</a> tool does) keeps colours faithful instead of forcing them into a generic web palette.</li></ol>'+
+ '<h2>When not to use GIF</h2><p>If the clip is longer than about eight seconds, has sound, or needs to look genuinely good, send MP4 or WebM instead — platforms loop them like GIFs at a tenth of the size. The <a href="/tool/gif-to-video/">GIF to Video</a> tool converts in that direction, and <a href="/tool/gif-maker/">GIF Maker</a> builds GIFs from image sets.</p>'+
  '<h2>A quick recipe</h2><p>Reaction clip for a group chat: start at the moment, 4 seconds, 480 px, 12 fps. That typically lands between 1 and 4 MB — small enough to send anywhere.</p>'},
 {slug:"best-video-sizes-for-social",mins:5,title:"Best video sizes for Instagram, TikTok and YouTube",
  summary:"Aspect ratios and resolutions that fill the screen instead of getting cropped or padded by the platform.",
- body:'<p>Platforms crop or pad anything that does not match the slot. Matching the slot yourself — with the <a href="/tool/crop-video">Crop</a> or <a href="/tool/resize-video">Resize</a> tools — means you choose what gets cut, not an algorithm.</p>'+
+ body:'<p>Platforms crop or pad anything that does not match the slot. Matching the slot yourself — with the <a href="/tool/crop-video/">Crop</a> or <a href="/tool/resize-video/">Resize</a> tools — means you choose what gets cut, not an algorithm.</p>'+
  '<table><tr><th>Placement</th><th>Aspect</th><th>Resolution</th></tr>'+
  '<tr><td>TikTok / Reels / Shorts</td><td>9:16</td><td>1080×1920</td></tr>'+
  '<tr><td>Instagram feed (portrait)</td><td>4:5</td><td>1080×1350</td></tr>'+
@@ -1654,12 +1654,37 @@ var GUIDES=[
  summary:"“Lossless compression” of an already-compressed video is mostly a myth. Here is what actually preserves quality.",
  body:'<p>Your camera already compressed the video once, hard. Re-encoding it cannot be lossless in any useful sense — true lossless H.264 exists and produces files larger than the original. The honest goal is <strong>no visible loss</strong>, and that is very achievable.</p>'+
  '<h2>What works</h2><ul>'+
- '<li><strong>Quality (CRF) mode at a high setting.</strong> In the <a href="/tool/video-compressor">Video Compressor</a>, Low compression (quality ~85) is visually transparent for most content and still shrinks phone footage noticeably, because phone encoders are tuned for speed, not efficiency.</li>'+
+ '<li><strong>Quality (CRF) mode at a high setting.</strong> In the <a href="/tool/video-compressor/">Video Compressor</a>, Low compression (quality ~85) is visually transparent for most content and still shrinks phone footage noticeably, because phone encoders are tuned for speed, not efficiency.</li>'+
  '<li><strong>Keep the resolution</strong> if the file will be watched full-screen or edited later. Downscaling is a real, visible loss — spend it only when size matters more.</li>'+
  '<li><strong>Do not re-encode twice.</strong> Every pass costs a little. Decide your edits first, compress last, once.</li>'+
  '<li><strong>Copy the stream when you can.</strong> Tools like Mute, Volume and Replace Audio copy the picture bit-for-bit; their result notes say so explicitly.</li></ul>'+
  '<h2>What does not work</h2><ul><li>Converting MP4 to MOV (or back) “for quality” — same codec, same picture, one extra lossy pass.</li><li>Upscaling 720p to 1080p — more pixels, no more detail, bigger file.</li><li>Any tool promising 90% smaller with zero loss. Something is being thrown away; the only question is whether you can see it.</li></ul>'+
- '<h2>A practical test</h2><p>Compress at Low, then compare before/after with the slider in the result view, zoomed on faces and text. If you cannot tell them apart at 100%, nobody watching normally will either.</p>'}
+ '<h2>A practical test</h2><p>Compress at Low, then compare before/after with the slider in the result view, zoomed on faces and text. If you cannot tell them apart at 100%, nobody watching normally will either.</p>'},
+{slug:"h264-vs-h265",mins:5,title:"H.264 vs H.265 (HEVC): which codec should you use?",
+ summary:"H.265 makes smaller files at the same quality, but H.264 still plays everywhere. Here is how to choose, and when converting helps.",
+ body:'<p>H.264 (AVC) and H.265 (HEVC) are video codecs — the compression formats inside containers like MP4 and MOV. H.265 is the newer standard and typically produces a file roughly 30–50% smaller than H.264 at similar visible quality, especially at 1080p and 4K. That saving is real, but it is not free.</p>'+
+ '<h2>The trade-off in one table</h2><table><tr><th></th><th>H.264</th><th>H.265 / HEVC</th></tr>'+
+ '<tr><td><strong>File size</strong></td><td>Larger</td><td>About 30–50% smaller at similar quality</td></tr>'+
+ '<tr><td><strong>Playback</strong></td><td>Every phone, TV, browser and editor</td><td>Most modern phones/TVs; patchy in browsers and older editors</td></tr>'+
+ '<tr><td><strong>Encoding speed</strong></td><td>Fast</td><td>Noticeably slower, especially in a browser</td></tr>'+
+ '<tr><td><strong>Typical source</strong></td><td>Screen recordings, downloads, uploads</td><td>iPhone and many Android camera recordings</td></tr></table>'+
+ '<h2>Use H.264 when</h2><ul><li>You are sending, uploading or embedding the video anywhere — it is the compatibility default.</li><li>The receiver uses Windows, an older TV, or a web form that rejects HEVC.</li><li>You need the fastest possible encode.</li></ul>'+
+ '<h2>Keep H.265 when</h2><ul><li>The file is staying in your own archive and storage space matters.</li><li>Your whole chain — phone, TV, editor — already plays it without conversion.</li><li>It is 4K footage, where the size saving is largest.</li></ul>'+
+ '<h2>Converting between them</h2><p>Converting H.265 to H.264 (for example an iPhone MOV that will not play on Windows) re-encodes the video: the file usually grows, and a small amount of quality is lost in the pass. Use the <a href="/tool/mov-to-mp4/">MOV to MP4 converter</a> or the <a href="/tool/video-converter/">Video Converter</a> at High quality when the result will be edited further. Going the other way, H.264 to H.265, only makes sense for archiving — and re-encoding an already-compressed file to a more efficient codec does not recover quality, it just re-spends the same information more compactly.</p>'+
+ '<h2>What AbsloVid produces</h2><p>AbsloVid tools encode H.264 High profile with AAC audio in MP4 by default, because the result has to play everywhere the first time. Every result note states the exact codec, container and quality used, so you are never guessing what you downloaded. For the container side of the story, see <a href="/guide/mp4-vs-mov-vs-webm/">MP4 vs MOV vs WebM</a>.</p>'},
+{slug:"how-to-extract-audio-from-video",mins:4,title:"How to extract audio from a video",
+ summary:"Pull the sound track out of any video in the format you actually need — and pick the right one first time.",
+ body:'<p>Extracting audio is simple; choosing the format is where people waste a second conversion. The right choice depends entirely on what happens to the file next.</p>'+
+ '<h2>Which format do you need?</h2><table><tr><th>Format</th><th>Use it for</th><th>Size</th></tr>'+
+ '<tr><td><strong>MP3</strong></td><td>Sharing, players, phones, podcasts</td><td>Small — about 1 MB per minute at 128 kbps</td></tr>'+
+ '<tr><td><strong>M4A / AAC</strong></td><td>Apple devices, slightly better quality than MP3 at the same size</td><td>Small</td></tr>'+
+ '<tr><td><strong>WAV</strong></td><td>Editing, transcription tools, anything that will be processed again</td><td>Large — about 10 MB per minute</td></tr>'+
+ '<tr><td><strong>FLAC</strong></td><td>Archiving the decoded track losslessly</td><td>Medium-large</td></tr>'+
+ '<tr><td><strong>OGG</strong></td><td>Web and open-source workflows</td><td>Small</td></tr></table>'+
+ '<h2>Steps</h2><ol><li>Open <a href="/tool/video-to-audio/">Video to MP3 / WAV / Extract Audio</a> and add your video. It is processed on your device — nothing is uploaded.</li><li>Pick the format. For MP3, 192 kbps suits most music and speech; 320 kbps is the ceiling and only worth it if the source was high quality.</li><li>If you only need part of the track, set start and end times instead of extracting everything and trimming later.</li><li>Download. The video track is discarded; your original file is untouched.</li></ol>'+
+ '<h2>Honest limits</h2><ul><li>Extraction cannot recover quality the recording never had. A phone video with 96 kbps audio converted to 320 kbps MP3 is still 96 kbps worth of sound in a bigger file.</li><li>WAV and FLAC are lossless copies of the <em>decoded</em> track — faithful to what was in the video, not better than it.</li><li>If the video has no audio track, there is nothing to extract; the tool will tell you instead of producing silence.</li></ul>'+
+ '<h2>Related jobs</h2><p>Need the opposite — silence? <a href="/tool/mute-video/">Mute / Remove Audio</a> copies the picture untouched. Replacing a sound track entirely is <a href="/tool/replace-audio/">Replace Audio</a>, and if voices are too quiet, <a href="/tool/volume-changer/">Volume Changer</a> boosts without re-encoding the picture where possible.</p>'}
+
 ];
 function renderGuides(){
  setMeta("Video Guides & Tutorials | AbsloVid","Plain, practical guides: compressing for WhatsApp and Discord, formats explained, bitrate numbers, GIF recipes and social video sizes.",
@@ -1697,7 +1722,7 @@ contact:{title:"Contact",lead:"Questions, bug reports and tool requests are welc
 privacy:{title:"Privacy Policy",lead:"Short version: your files are processed on your own device and are never uploaded to us.",
  body:'<h2>Your files</h2><p>Video, audio and image files you open in AbsloVid tools are processed locally in your browser using WebAssembly. They are not transmitted to our servers, not stored, and not accessible to us. Closing or reloading the tab clears them from memory.</p>'+
  '<h2>What the page loads</h2><p>The page loads fonts and the FFmpeg.wasm engine from public CDNs (Google Fonts, unpkg, jsDelivr). Those requests reveal standard technical information, such as your IP address, to the CDN operators, as with most websites.</p>'+
- '<h2>Cookies and advertising</h2><p>AbsloVid currently runs no advertising and sets no tracking cookies. Reserved ad slots exist in the layout but stay hidden until an ad programme is approved; if that changes, this policy and the <a href="/page/cookies">Cookie Policy</a> will be updated first, and the consent banner will control any ad scripts.</p>'+
+ '<h2>Cookies and advertising</h2><p>AbsloVid currently runs no advertising and sets no tracking cookies. Reserved ad slots exist in the layout but stay hidden until an ad programme is approved; if that changes, this policy and the <a href="/page/cookies/">Cookie Policy</a> will be updated first, and the consent banner will control any ad scripts.</p>'+
  '<h2>YouTube thumbnail tool</h2><p>That tool loads public thumbnail images directly from YouTube\'s image servers (i.ytimg.com) in your browser.</p>'},
 terms:{title:"Terms of Service",lead:"By using AbsloVid you agree to these terms.",
  body:'<h2>The service</h2><p>AbsloVid provides browser-based video tools free of charge. Processing happens on your device; we do not receive or store your files.</p>'+
@@ -1717,7 +1742,7 @@ cookies:{title:"Cookie Policy",lead:"What cookies AbsloVid uses today: essential
 dmca:{title:"DMCA & Copyright",lead:"AbsloVid processes files on the user\'s own device. We do not host user content.",
  body:'<h2>No hosted content</h2><p>AbsloVid is a client-side tool. Files are processed in the user\'s browser and are never uploaded to, stored on, or served from our infrastructure. There is therefore no user content on this site to take down.</p>'+
  '<h2>Your responsibilities</h2><p>Users are responsible for having the rights to the videos they process. Do not use these tools to infringe copyright.</p>'+
- '<h2>Notices</h2><p>If you believe material on this site itself (guides, text, images) infringes your copyright, contact us via the <a href="/page/contact">Contact</a> page with the URL, a description of the work, and your contact details. We will review and respond promptly.</p>'},
+ '<h2>Notices</h2><p>If you believe material on this site itself (guides, text, images) infringes your copyright, contact us via the <a href="/page/contact/">Contact</a> page with the URL, a description of the work, and your contact details. We will review and respond promptly.</p>'},
 licenses:{title:"Open Source & Licenses",lead:"AbsloVid stands on open-source work. Credit where it is due.",
  body:'<p class="mono">engine: FFmpeg.wasm · single-threaded core by default (multi-threaded when cross-origin isolation is available)</p><h2>FFmpeg</h2><p>Video processing uses <strong>FFmpeg</strong> via the <strong>FFmpeg.wasm</strong> WebAssembly build (@ffmpeg/ffmpeg, @ffmpeg/core, @ffmpeg/util). FFmpeg is licensed under the GNU Lesser General Public License (LGPL) v2.1 or later, with some components under the GNU General Public License (GPL). Source: ffmpeg.org and github.com/ffmpegwasm/ffmpeg.wasm.</p>'+
  '<h2>Codecs and libraries inside the core</h2><ul><li><strong>libx264</strong> — H.264 encoder, GPL v2 or later.</li><li><strong>libvpx</strong> — VP8/VP9 encoder, BSD-style licence.</li><li><strong>libmp3lame</strong> — MP3 encoder, LGPL.</li><li><strong>libvorbis / libopus</strong> — audio codecs, BSD-style licences.</li><li><strong>libwebp</strong> — WebP, BSD-style licence.</li><li><strong>FreeType / FriBidi / libass</strong> — text rendering for captions and titles.</li><li><strong>DejaVu Sans</strong> — caption font, permissive licence.</li></ul>'+
@@ -1761,7 +1786,7 @@ function renderInfoPage(id){
     '<h3>Landing pages</h3><ul>'+LANDINGS.map(function(l){return '<li><a href="/tool/'+l.slug+'/">'+esc(l.name)+'</a></li>';}).join("")+'</ul>'+
     '<h3>Guides</h3><ul>'+GUIDES.map(function(g){return '<li><a href="/guide/'+g.slug+'/">'+esc(g.title)+'</a></li>';}).join("")+'</ul>'+
     '<h3>Company & legal</h3><ul>'+Object.keys(INFO_PAGES).map(function(k){return '<li><a href="/page/'+k+'/">'+esc(INFO_PAGES[k].title)+'</a></li>';}).join("")+
-    '<li><a href="/coming-soon/">Coming soon</a></li><li><a href="/page/robots">Robots.txt</a></li><li><a href="/page/headers">_headers</a></li><li><a href="/page/ads">ads.txt</a></li></ul>';
+    '<li><a href="/coming-soon/">Coming soon</a></li><li><a href="/page/robots/">Robots.txt</a></li><li><a href="/page/headers/">_headers</a></li><li><a href="/page/ads/">ads.txt</a></li></ul>';
   }
   app.innerHTML='<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><span>'+esc(conf[0])+'</span></nav>'+
    '<div class="info"><h1>'+esc(conf[0])+'</h1>'+
@@ -1879,6 +1904,17 @@ function flattenControls(controls){
  });
  return out;
 }
+var TOOL_GUIDES={
+ "video-compressor":["compress-video-for-whatsapp","compress-video-for-discord-and-email","compress-without-losing-quality","video-bitrate-explained"],
+ "trim-cut-split":["how-to-trim-a-video","compress-video-for-discord-and-email"],
+ "video-converter":["mp4-vs-mov-vs-webm","h264-vs-h265"],
+ "video-to-audio":["how-to-extract-audio-from-video","mp4-vs-mov-vs-webm"],
+ "video-to-gif":["make-a-gif-from-a-video"],
+ "gif-maker":["make-a-gif-from-a-video"],"gif-to-video":["make-a-gif-from-a-video"],
+ "crop-video":["best-video-sizes-for-social"],"resize-video":["best-video-sizes-for-social"],
+ "merge-videos":["how-to-trim-a-video"],"extract-frames":["best-video-sizes-for-social"],
+ "thumbnail-maker":["best-video-sizes-for-social"],"youtube-thumbnail":["best-video-sizes-for-social"]
+};
 function renderTool(slug){
  var landing=landingBySlug(slug);
  var t=landing?toolById(landing.tool):toolById(slug);
@@ -1886,7 +1922,7 @@ function renderTool(slug){
  var cat=catById(t.cat),faqs=toolFaqs(t,landing);
  var title=landing?landing.name:t.name;
  var intro=landing?landing.intro:t.desc;
- setMeta(title+" Online Free — No Upload | AbsloVid",
+ setMeta((t.seoTitle&&!landing?t.seoTitle:title)+" Online Free — No Upload | AbsloVid",
   intro+" Free, no sign-up, processed locally in your browser.",
   {"@context":"https://schema.org","@graph":[
    {"@type":"WebApplication","name":title+" — AbsloVid","applicationCategory":"MultimediaApplication",
@@ -1914,6 +1950,8 @@ function renderTool(slug){
   toolFeatures(t).map(function(f){return '<li>'+icon("check",15)+'<span>'+esc(f)+'</span></li>';}).join("")+
   '</ul></aside></div>';
  html+='<section class="block"><div class="sec-head"><div><h2>'+esc(title)+' — FAQ</h2></div></div>'+faqHtml(faqs)+'</section>';
+ var relGuides=(TOOL_GUIDES[t.id]||[]).map(function(gs){var g=null;GUIDES.forEach(function(x){if(x.slug===gs)g=x;});return g;}).filter(Boolean);
+ if(relGuides.length)html+='<section class="block"><div class="sec-head"><div><h2>Guides for this tool</h2></div><a class="more" href="/guides/">All guides →</a></div><div class="grid c3">'+relGuides.map(guideCard).join("")+'</div></section>';
  html+='<section class="block"><div class="sec-head"><div><h2>Related tools</h2></div>'+
   '<a class="more" href="/category/'+cat.id+'/">All '+esc(cat.name)+' tools →</a></div>'+
   '<div class="grid">'+relatedTools(t,4).map(toolCard).join("")+'</div></section>';
@@ -2756,7 +2794,7 @@ function showCookieBar(){
  if(cookieChoice)return;
  var area=$("#cookieArea");
  area.innerHTML='<div class="cookie-bar" role="dialog" aria-label="Cookie consent">'+
-  '<h3>Cookies &amp; ads</h3><p>AbsloVid currently runs no ads and sets no tracking cookies. Reserved ad slots stay hidden until an ad programme is approved — your choice here controls whether ad scripts may load if that changes. See the <a href="/page/cookies">Cookie Policy</a>.</p>'+
+  '<h3>Cookies &amp; ads</h3><p>AbsloVid currently runs no ads and sets no tracking cookies. Reserved ad slots stay hidden until an ad programme is approved — your choice here controls whether ad scripts may load if that changes. See the <a href="/page/cookies/">Cookie Policy</a>.</p>'+
   '<div id="cookieManage" hidden><p style="margin-top:10px"><label style="display:flex;gap:9px;align-items:center;font-weight:600;color:var(--ink)"><input type="checkbox" id="cookieAds" style="width:19px;height:19px;accent-color:var(--accent)"> Allow advertising cookies (only if ads are ever enabled)</label></p></div>'+
   '<div class="actions"><button class="btn primary" id="cookieAccept">Accept</button>'+
   '<button class="btn ghost" id="cookieReject">Reject</button>'+

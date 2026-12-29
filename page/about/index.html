@@ -10,6 +10,7 @@
 <meta property="og:description" id="ogDesc" content="A small, focused toolkit for the video jobs people actually have: make it smaller, cut the good part, change the format, fix the sound.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://vid.abslorank.top/og.svg">
+<meta property="og:image:alt" content="AbsloVid — free online video tools, no upload">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://vid.abslorank.top/og.svg">
 <meta property="og:url" id="ogUrl" content="https://vid.abslorank.top/page/about/">
@@ -19,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script type="application/ld+json" id="jsonld">{}</script>
+<script type="application/ld+json" id="jsonld">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "name": "About AbsloVid — AbsloVid", "url": "https://vid.abslorank.top/page/about/"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://vid.abslorank.top/"}]}]}</script>
 <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("abslovid-theme-v2")==="dark"?"dark":"light")}catch(e){}</script>
 <link rel="stylesheet" href="/assets/app.css?v=7">
 </head>
@@ -56,7 +57,8 @@
   <div class="mega" id="megaMenu" hidden></div>
 </header>
 
-<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><h1>About AbsloVid</h1><p class="intro">A small, focused toolkit for the video jobs people actually have: make it smaller, cut the good part, change the format, fix the sound.</p><p>Free, no sign-up, no watermark. Your files are processed locally in your browser and never uploaded. Limit: 500 MB per file on desktop, 200 MB on mobile.</p><ul><li><a href="/tools/">All tools</a></li><li><a href="/page/about/">About</a></li></ul></div></main>
+<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <span>About AbsloVid</span></nav><article><h1>About AbsloVid</h1>
+<p class="lead">A small, focused toolkit for the video jobs people actually have: make it smaller, cut the good part, change the format, fix the sound.</p><h2>What we build</h2><p>35 working tools across editing, conversion, audio, subtitles and thumbnails, plus format landing pages. Everything runs in your browser using FFmpeg.wasm, the WebAssembly build of the FFmpeg engine. There are no accounts and no uploads.</p><h2>How we think about it</h2><ul><li><strong>Private by architecture.</strong> If a file never leaves your device, there is nothing to leak, sell or delete later.</li><li><strong>Honest labels.</strong> Tools that need a GPU model or API live on the <a href="/coming-soon/">Coming soon</a> page. Tools that run classic signal processing say exactly which method they use.</li><li><strong>No dark patterns.</strong> No sign-up wall, no watermark, no fake countdowns, and every result states the codec, container and quality used.</li></ul><h2>Partners</h2><p>AbsloVid is part of a small family of free browser tools. For images and PDFs there is <a href="https://pix.abslorank.top/" target="_blank" rel="noopener">AbsloPix - Image &amp; PDF Tools</a>, and the studio behind both is <a href="https://abslorank.top/" target="_blank" rel="noopener">ABSLORANK</a>.</p></article></div></main>
 
 <footer class="site">
   <div class="wrap">
@@ -121,6 +123,6 @@
 <div class="ad-slot" data-ad-slot="above-footer" aria-hidden="true"></div>
 <div id="cookieArea"></div>
 <input type="file" id="globalFile" class="sr-only" aria-hidden="true" tabindex="-1">
-<script src="/assets/app.js?v=7"></script>
+<script src="/assets/app.js?v=8"></script>
 </body>
 </html>

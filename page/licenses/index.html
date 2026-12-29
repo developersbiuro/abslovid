@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="description" id="metaDesc" content="AbsloVid stands on open-source work. Credit where it is due.">
+<meta name="description" id="metaDesc" content="Open Source and Licenses for AbsloVid: FFmpeg.wasm and the other open-source components that power the in-browser video tools, with their licences.">
 <meta name="robots" id="metaRobots" content="index, follow">
 <meta property="og:title" id="ogTitle" content="Open Source &amp; Licenses | AbsloVid">
-<meta property="og:description" id="ogDesc" content="AbsloVid stands on open-source work. Credit where it is due.">
+<meta property="og:description" id="ogDesc" content="Open Source and Licenses for AbsloVid: FFmpeg.wasm and the other open-source components that power the in-browser video tools, with their licences.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://vid.abslorank.top/og.svg">
+<meta property="og:image:alt" content="AbsloVid — free online video tools, no upload">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://vid.abslorank.top/og.svg">
 <meta property="og:url" id="ogUrl" content="https://vid.abslorank.top/page/licenses/">
@@ -19,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script type="application/ld+json" id="jsonld">{}</script>
+<script type="application/ld+json" id="jsonld">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "name": "Open Source & Licenses — AbsloVid", "url": "https://vid.abslorank.top/page/licenses/"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://vid.abslorank.top/"}]}]}</script>
 <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("abslovid-theme-v2")==="dark"?"dark":"light")}catch(e){}</script>
 <link rel="stylesheet" href="/assets/app.css?v=7">
 </head>
@@ -56,7 +57,8 @@
   <div class="mega" id="megaMenu" hidden></div>
 </header>
 
-<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><h1>Open Source &amp; Licenses</h1><p class="intro">AbsloVid stands on open-source work. Credit where it is due.</p><p>Free, no sign-up, no watermark. Your files are processed locally in your browser and never uploaded. Limit: 500 MB per file on desktop, 200 MB on mobile.</p><ul><li><a href="/tools/">All tools</a></li><li><a href="/page/about/">About</a></li></ul></div></main>
+<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <span>Open Source &amp; Licenses</span></nav><article><h1>Open Source &amp; Licenses</h1>
+<p class="lead">AbsloVid stands on open-source work. Credit where it is due.</p><p class="mono">engine: FFmpeg.wasm · single-threaded core by default (multi-threaded when cross-origin isolation is available)</p><h2>FFmpeg</h2><p>Video processing uses <strong>FFmpeg</strong> via the <strong>FFmpeg.wasm</strong> WebAssembly build (@ffmpeg/ffmpeg, @ffmpeg/core, @ffmpeg/util). FFmpeg is licensed under the GNU Lesser General Public License (LGPL) v2.1 or later, with some components under the GNU General Public License (GPL). Source: ffmpeg.org and github.com/ffmpegwasm/ffmpeg.wasm.</p><h2>Codecs and libraries inside the core</h2><ul><li><strong>libx264</strong> — H.264 encoder, GPL v2 or later.</li><li><strong>libvpx</strong> — VP8/VP9 encoder, BSD-style licence.</li><li><strong>libmp3lame</strong> — MP3 encoder, LGPL.</li><li><strong>libvorbis / libopus</strong> — audio codecs, BSD-style licences.</li><li><strong>libwebp</strong> — WebP, BSD-style licence.</li><li><strong>FreeType / FriBidi / libass</strong> — text rendering for captions and titles.</li><li><strong>DejaVu Sans</strong> — caption font, permissive licence.</li></ul><h2>Other libraries</h2><ul><li><strong>JSZip</strong> — ZIP creation for multi-file results, MIT/GPLv3 dual licence.</li><li><strong>Fonts</strong> — Bricolage Grotesque, Manrope and IBM Plex Mono, SIL Open Font License.</li></ul><p>Full licence texts are available from each project. If you redistribute this site, the GPL components require you to offer corresponding source.</p></article></div></main>
 
 <footer class="site">
   <div class="wrap">
@@ -121,6 +123,6 @@
 <div class="ad-slot" data-ad-slot="above-footer" aria-hidden="true"></div>
 <div id="cookieArea"></div>
 <input type="file" id="globalFile" class="sr-only" aria-hidden="true" tabindex="-1">
-<script src="/assets/app.js?v=7"></script>
+<script src="/assets/app.js?v=8"></script>
 </body>
 </html>

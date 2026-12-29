@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="description" id="metaDesc" content="Questions, bug reports and tool requests are welcome.">
+<meta name="description" id="metaDesc" content="Contact AbsloVid: questions, bug reports and tool requests for the free in-browser video tools. Files are processed locally and never uploaded.">
 <meta name="robots" id="metaRobots" content="index, follow">
 <meta property="og:title" id="ogTitle" content="Contact | AbsloVid">
-<meta property="og:description" id="ogDesc" content="Questions, bug reports and tool requests are welcome.">
+<meta property="og:description" id="ogDesc" content="Contact AbsloVid: questions, bug reports and tool requests for the free in-browser video tools. Files are processed locally and never uploaded.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://vid.abslorank.top/og.svg">
+<meta property="og:image:alt" content="AbsloVid — free online video tools, no upload">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://vid.abslorank.top/og.svg">
 <meta property="og:url" id="ogUrl" content="https://vid.abslorank.top/page/contact/">
@@ -19,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script type="application/ld+json" id="jsonld">{}</script>
+<script type="application/ld+json" id="jsonld">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "name": "Contact — AbsloVid", "url": "https://vid.abslorank.top/page/contact/"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://vid.abslorank.top/"}]}]}</script>
 <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("abslovid-theme-v2")==="dark"?"dark":"light")}catch(e){}</script>
 <link rel="stylesheet" href="/assets/app.css?v=7">
 </head>
@@ -56,7 +57,8 @@
   <div class="mega" id="megaMenu" hidden></div>
 </header>
 
-<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><h1>Contact</h1><p class="intro">Questions, bug reports and tool requests are welcome.</p><p>Free, no sign-up, no watermark. Your files are processed locally in your browser and never uploaded. Limit: 500 MB per file on desktop, 200 MB on mobile.</p><ul><li><a href="/tools/">All tools</a></li><li><a href="/page/about/">About</a></li></ul></div></main>
+<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <span>Contact</span></nav><article><h1>Contact</h1>
+<p class="lead">Questions, bug reports and tool requests are welcome.</p><h2>Send a message</h2><p>This form opens your email app with the message filled in — the site itself has no server to receive it, which is rather the point of AbsloVid.</p><form id="contactForm" class="settings" style="border-top:0;margin-top:10px;padding-top:0"><div class="field"><label for="cfName">Your name</label><input type="text" id="cfName" required></div><div class="field"><label for="cfTopic">Topic</label><select id="cfTopic"><option>Bug report</option><option>Tool request</option><option>Question</option><option>Other</option></select></div><div class="field" style="grid-column:1/-1"><label for="cfMsg">Message</label><textarea id="cfMsg" required placeholder="Which tool, which browser, what happened? File format and rough size help — please do not attach the video."></textarea></div><div class="actions" style="grid-column:1/-1;margin-top:0"><button class="btn primary" type="submit">Open in email app</button></div></form><h2>Reporting a processing failure</h2><p>Tell us the tool, your browser and device, the file format and approximate size, and the exact error message. That is usually enough to reproduce it with a test file of our own.</p></article></div></main>
 
 <footer class="site">
   <div class="wrap">
@@ -121,6 +123,6 @@
 <div class="ad-slot" data-ad-slot="above-footer" aria-hidden="true"></div>
 <div id="cookieArea"></div>
 <input type="file" id="globalFile" class="sr-only" aria-hidden="true" tabindex="-1">
-<script src="/assets/app.js?v=7"></script>
+<script src="/assets/app.js?v=8"></script>
 </body>
 </html>

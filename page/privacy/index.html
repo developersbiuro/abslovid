@@ -10,6 +10,7 @@
 <meta property="og:description" id="ogDesc" content="Short version: your files are processed on your own device and are never uploaded to us.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://vid.abslorank.top/og.svg">
+<meta property="og:image:alt" content="AbsloVid — free online video tools, no upload">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://vid.abslorank.top/og.svg">
 <meta property="og:url" id="ogUrl" content="https://vid.abslorank.top/page/privacy/">
@@ -19,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script type="application/ld+json" id="jsonld">{}</script>
+<script type="application/ld+json" id="jsonld">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "name": "Privacy Policy — AbsloVid", "url": "https://vid.abslorank.top/page/privacy/"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://vid.abslorank.top/"}]}]}</script>
 <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("abslovid-theme-v2")==="dark"?"dark":"light")}catch(e){}</script>
 <link rel="stylesheet" href="/assets/app.css?v=7">
 </head>
@@ -56,7 +57,8 @@
   <div class="mega" id="megaMenu" hidden></div>
 </header>
 
-<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><h1>Privacy Policy</h1><p class="intro">Short version: your files are processed on your own device and are never uploaded to us.</p><p>Free, no sign-up, no watermark. Your files are processed locally in your browser and never uploaded. Limit: 500 MB per file on desktop, 200 MB on mobile.</p><ul><li><a href="/tools/">All tools</a></li><li><a href="/page/about/">About</a></li></ul></div></main>
+<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <span>Privacy Policy</span></nav><article><h1>Privacy Policy</h1>
+<p class="lead">Short version: your files are processed on your own device and are never uploaded to us.</p><h2>Your files</h2><p>Video, audio and image files you open in AbsloVid tools are processed locally in your browser using WebAssembly. They are not transmitted to our servers, not stored, and not accessible to us. Closing or reloading the tab clears them from memory.</p><h2>What the page loads</h2><p>The page loads fonts and the FFmpeg.wasm engine from public CDNs (Google Fonts, unpkg, jsDelivr). Those requests reveal standard technical information, such as your IP address, to the CDN operators, as with most websites.</p><h2>Cookies and advertising</h2><p>AbsloVid currently runs no advertising and sets no tracking cookies. Reserved ad slots exist in the layout but stay hidden until an ad programme is approved; if that changes, this policy and the <a href="/page/cookies/">Cookie Policy</a> will be updated first, and the consent banner will control any ad scripts.</p><h2>YouTube thumbnail tool</h2><p>That tool loads public thumbnail images directly from YouTube's image servers (i.ytimg.com) in your browser.</p></article></div></main>
 
 <footer class="site">
   <div class="wrap">
@@ -121,6 +123,6 @@
 <div class="ad-slot" data-ad-slot="above-footer" aria-hidden="true"></div>
 <div id="cookieArea"></div>
 <input type="file" id="globalFile" class="sr-only" aria-hidden="true" tabindex="-1">
-<script src="/assets/app.js?v=7"></script>
+<script src="/assets/app.js?v=8"></script>
 </body>
 </html>

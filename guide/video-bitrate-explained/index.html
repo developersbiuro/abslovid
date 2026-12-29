@@ -10,6 +10,7 @@
 <meta property="og:description" id="ogDesc" content="Bitrate is the budget your video spends per second. Here is how it maps to file size and quality.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://vid.abslorank.top/og.svg">
+<meta property="og:image:alt" content="AbsloVid — free online video tools, no upload">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://vid.abslorank.top/og.svg">
 <meta property="og:url" id="ogUrl" content="https://vid.abslorank.top/guide/video-bitrate-explained/">
@@ -19,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script type="application/ld+json" id="jsonld">{}</script>
+<script type="application/ld+json" id="jsonld">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "headline": "Video bitrate explained, with numbers you can use", "description": "Bitrate is the budget your video spends per second. Here is how it maps to file size and quality.", "url": "https://vid.abslorank.top/guide/video-bitrate-explained/", "author": {"@type": "Organization", "name": "AbsloVid"}, "publisher": {"@type": "Organization", "name": "AbsloVid", "url": "https://vid.abslorank.top/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://vid.abslorank.top/"}, {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://vid.abslorank.top/guides/"}]}]}</script>
 <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("abslovid-theme-v2")==="dark"?"dark":"light")}catch(e){}</script>
 <link rel="stylesheet" href="/assets/app.css?v=7">
 </head>
@@ -56,7 +57,9 @@
   <div class="mega" id="megaMenu" hidden></div>
 </header>
 
-<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><h1>Video bitrate explained, with numbers you can use</h1><p class="intro">Bitrate is the budget your video spends per second. Here is how it maps to file size and quality.</p><p>Free, no sign-up, no watermark. Your files are processed locally in your browser and never uploaded. Limit: 500 MB per file on desktop, 200 MB on mobile.</p><ul><li><a href="/guides/">All guides</a></li><li><a href="/tool/video-compressor/">Video Compressor</a></li></ul></div></main>
+<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/guides/">Guides</a> / <span>Video bitrate explained, with numbers you can use</span></nav>
+<article><p>GUIDE · 5 MIN READ</p><h1>Video bitrate explained, with numbers you can use</h1><p class="lead">Bitrate is the budget your video spends per second. Here is how it maps to file size and quality.</p><p>Bitrate is how much data a video uses per second, measured in kilobits per second (kbps). It is the single best predictor of both file size and quality:</p><p><strong>File size ≈ (video bitrate + audio bitrate) × duration ÷ 8.</strong> A 2500 kbps video with 128 kbps audio runs about 20 MB per minute.</p><h2>Sensible starting points (H.264)</h2><table><tr><th>Resolution</th><th>Bitrate</th><th>Per minute</th></tr><tr><td>360p</td><td>600 kbps</td><td>~5 MB</td></tr><tr><td>480p</td><td>1000 kbps</td><td>~8 MB</td></tr><tr><td>720p</td><td>2500 kbps</td><td>~20 MB</td></tr><tr><td>1080p</td><td>5000 kbps</td><td>~38 MB</td></tr><tr><td>4K</td><td>15000 kbps</td><td>~113 MB</td></tr></table><p>These assume ordinary content at 30 fps. Fast motion, confetti, water and film grain need more; a static talking head needs less. Audio at 128 kbps AAC is transparent for most purposes; 64 kbps is fine for speech.</p><h2>Bitrate vs quality (CRF) mode</h2><p>Fixed bitrate gives a predictable size and unpredictable quality. CRF (constant rate factor) does the opposite: predictable quality, size varies with content. Use CRF — the quality slider in the <a href="/tool/video-compressor/">Video Compressor</a> — when you care how it looks. Use target size or custom bitrate when a hard cap decides for you.</p><h2>The two levers people forget</h2><ul><li><strong>Frame rate.</strong> 60 fps needs roughly 1.5× the bitrate of 30 fps for the same quality. Screen recordings rarely need more than 24.</li><li><strong>Resolution.</strong> Halving width and height quarters the pixels. A clean 720p beats a starved 1080p every time.</li></ul></article>
+<h2>More guides</h2><ul><li><a href="/guide/compress-video-for-whatsapp/">How to compress a video for WhatsApp</a> — WhatsApp re-compresses everything you send. Shrink the file yourself first and you keep control of the quality.</li><li><a href="/guide/compress-video-for-discord-and-email/">Compress video for Discord and email size limits</a> — Discord&#x27;s 10 MB and email&#x27;s 25 MB caps are hard walls. Target-size compression gets you under them on the first try.</li><li><a href="/guide/mp4-vs-mov-vs-webm/">MP4 vs MOV vs WebM: which format to use?</a> — They are containers, not quality settings. Here is what each one is for, and when converting helps.</li><li><a href="/guide/how-to-trim-a-video/">How to trim a video (and cut out the middle)</a> — Keep the good part, remove the mistake, or split a long recording — with frame-accurate cuts.</li></ul></div></main>
 
 <footer class="site">
   <div class="wrap">
@@ -121,6 +124,6 @@
 <div class="ad-slot" data-ad-slot="above-footer" aria-hidden="true"></div>
 <div id="cookieArea"></div>
 <input type="file" id="globalFile" class="sr-only" aria-hidden="true" tabindex="-1">
-<script src="/assets/app.js?v=7"></script>
+<script src="/assets/app.js?v=8"></script>
 </body>
 </html>

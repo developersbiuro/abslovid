@@ -10,6 +10,7 @@
 <meta property="og:description" id="ogDesc" content="AI video tools that need a server or GPU model and are not active yet, with working alternatives.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://vid.abslorank.top/og.svg">
+<meta property="og:image:alt" content="AbsloVid — free online video tools, no upload">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://vid.abslorank.top/og.svg">
 <meta property="og:url" id="ogUrl" content="https://vid.abslorank.top/coming-soon/">
@@ -56,7 +57,9 @@
   <div class="mega" id="megaMenu" hidden></div>
 </header>
 
-<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><h1>Coming soon</h1><p class="intro">AI tools that need a backend or GPU model. Not active yet — no fake buttons here.</p><p>Free, no sign-up, no watermark. Your files are processed locally in your browser and never uploaded. Limit: 500 MB per file on desktop, 200 MB on mobile.</p><ul><li><a href="/tools/">Browse working tools</a></li></ul></div></main>
+<main id="app" tabindex="-1"><div class="wrap" style="padding:40px 0"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <span>Coming soon</span></nav><h1>Coming soon</h1>
+<p class="intro">AI video tools that need a GPU model or an external API that is not connected yet. They are listed honestly here — no fake buttons — with the working tools that cover part of each job today.</p>
+<ul><li><strong>Auto Captions</strong> — Speech-to-text captions generated from the audio track, English first. Needs a small Whisper model running in-browser — being evaluated for speed on phones before it ships. Working alternatives today: <a href="/tool/add-subtitles/">Add Subtitles (burn-in)</a>, <a href="/tool/subtitle-editor/">Subtitle Editor</a>.</li><li><strong>AI Video Upscaler</strong> — Upscale to 1080p/4K with AI-generated detail. Needs a GPU super-resolution model on a server. Working alternatives today: <a href="/tool/resize-video/">Resize / Resolution / Aspect Ratio</a>.</li><li><strong>AI Video Enhancer</strong> — Restore old or compressed footage: denoise, deblock, recover detail. Needs a GPU restoration model. Working alternatives today: <a href="/tool/adjust-colors/">Adjust Colors &amp; Filters</a>, <a href="/tool/noise-reducer/">Noise Reducer</a>.</li><li><strong>AI Background Remover</strong> — Remove the background without a green screen, with transparency. Needs a video matting model. Working alternatives today: <a href="/tool/crop-video/">Crop Video</a>.</li><li><strong>AI Background Changer</strong> — Replace the background with a new scene, tracked to the subject. Needs a video matting model. Working alternatives today: <a href="/tool/crop-video/">Crop Video</a>, <a href="/tool/resize-video/">Resize / Resolution / Aspect Ratio</a>.</li><li><strong>AI Video Translator</strong> — Dub and subtitle a video in another language. Needs speech recognition, translation and text-to-speech services. Working alternatives today: <a href="/tool/add-subtitles/">Add Subtitles (burn-in)</a>, <a href="/tool/subtitle-editor/">Subtitle Editor</a>.</li><li><strong>AI Video Summarizer</strong> — Summary, key points and chapters from a long video. Needs transcription plus a language model. Working alternatives today: <a href="/tool/scene-detector/">Scene Detector</a>, <a href="/tool/video-to-audio/">Video to MP3 / WAV / Extract Audio</a>.</li><li><strong>Automatic Face Blur</strong> — Detect and track faces and blur them for privacy. Needs a face-tracking model. The manual Blur Region tool works today for fixed areas. Working alternatives today: <a href="/tool/blur-region/">Blur Region (manual)</a>.</li><li><strong>Automatic Object Blur</strong> — Track and blur plates, screens or logos automatically. Needs an object-tracking model. Working alternatives today: <a href="/tool/blur-region/">Blur Region (manual)</a>.</li><li><strong>AI Subtitle Translator</strong> — Translate an SRT/VTT file while keeping timestamps. Needs a translation API. Working alternatives today: <a href="/tool/subtitle-editor/">Subtitle Editor</a>, <a href="/tool/srt-to-vtt/">SRT to VTT Converter</a>.</li><li><strong>AI Video Transcription</strong> — Speech to a written transcript. Needs a speech-recognition model. Working alternatives today: <a href="/tool/video-to-audio/">Video to MP3 / WAV / Extract Audio</a>.</li></ul></div></main>
 
 <footer class="site">
   <div class="wrap">
@@ -121,6 +124,6 @@
 <div class="ad-slot" data-ad-slot="above-footer" aria-hidden="true"></div>
 <div id="cookieArea"></div>
 <input type="file" id="globalFile" class="sr-only" aria-hidden="true" tabindex="-1">
-<script src="/assets/app.js?v=7"></script>
+<script src="/assets/app.js?v=8"></script>
 </body>
 </html>
