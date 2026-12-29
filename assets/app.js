@@ -1301,7 +1301,7 @@ var app=$("#app");
 var pendingFile=null;
 var pendingPreset=null;
 var recentTools=[];
-var cookieChoice=null;
+var cookieChoice=null;try{cookieChoice=localStorage.getItem("abslovid-cookie-choice");}catch(e){}
 function setMeta(title,desc,jsonld,robots){
  document.title=title;
  $("#metaDesc").setAttribute("content",desc);
@@ -1667,7 +1667,7 @@ disclaimer:{title:"Disclaimer",lead:"A few honest caveats about in-browser video
  '<h2>Quality</h2><p>Re-encoding video always discards some information. Settings labelled High minimise the loss but cannot make a low-quality source better than it was. Every result states the codec, container and quality used.</p>'+
  '<h2>Third-party names</h2><p>YouTube is a trademark of Google LLC. The YouTube Thumbnail Extractor is not affiliated with or endorsed by YouTube and only displays public thumbnail images. FFmpeg is a trademark of the FFmpeg project.</p>'},
 cookies:{title:"Cookie Policy",lead:"What cookies AbsloVid uses today: essentially none.",
- body:'<h2>Current state</h2><p>AbsloVid sets no tracking or advertising cookies. The consent banner you may see records your choice for this session only and controls whether any future advertising scripts would be allowed to load.</p>'+
+ body:'<h2>Current state</h2><p>AbsloVid sets no tracking or advertising cookies. The consent banner you may see records your choice on your device so the banner does not ask again and controls whether any future advertising scripts would be allowed to load.</p>'+
  '<h2>If advertising is enabled later</h2><p>Reserved ad slots exist in the layout but are hidden, and no ad scripts load. If an ad programme (such as Google AdSense) is approved in future, ads will only load after consent through the banner — Accept, Reject and Manage choices will be honoured — and this policy will list the cookies involved before anything goes live.</p>'+
  '<h2>Third-party requests</h2><p>Fonts and the processing engine load from public CDNs, which may set their own cookies under their own policies. The YouTube thumbnail tool loads images from i.ytimg.com.</p>'},
 dmca:{title:"DMCA & Copyright",lead:"AbsloVid processes files on the user\'s own device. We do not host user content.",
@@ -2718,7 +2718,7 @@ function showCookieBar(){
   '<button class="btn ghost" id="cookieReject">Reject</button>'+
   '<button class="btn ghost" id="cookieManageBtn">Manage</button>'+
   '<button class="btn ghost" id="cookieSave" hidden>Save choice</button></div></div>';
- function done(choice){cookieChoice=choice;area.innerHTML="";}
+ function done(choice){cookieChoice=choice;try{localStorage.setItem("abslovid-cookie-choice",choice);}catch(e){}area.innerHTML="";}
  $("#cookieAccept").addEventListener("click",function(){done("all");});
  $("#cookieReject").addEventListener("click",function(){done("none");});
  $("#cookieManageBtn").addEventListener("click",function(){
