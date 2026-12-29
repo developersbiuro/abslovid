@@ -1302,6 +1302,7 @@ var pendingFile=null;
 var pendingPreset=null;
 var recentTools=[];
 var cookieChoice=null;try{cookieChoice=localStorage.getItem("abslovid-cookie-choice");}catch(e){}
+if(!cookieChoice){var cm=document.cookie.match(/(?:^|; )abslovid-cookie-choice=([^;]*)/);if(cm)cookieChoice=decodeURIComponent(cm[1]);}
 function setMeta(title,desc,jsonld,robots){
  document.title=title;
  $("#metaDesc").setAttribute("content",desc);
@@ -2718,7 +2719,7 @@ function showCookieBar(){
   '<button class="btn ghost" id="cookieReject">Reject</button>'+
   '<button class="btn ghost" id="cookieManageBtn">Manage</button>'+
   '<button class="btn ghost" id="cookieSave" hidden>Save choice</button></div></div>';
- function done(choice){cookieChoice=choice;try{localStorage.setItem("abslovid-cookie-choice",choice);}catch(e){}area.innerHTML="";}
+ function done(choice){cookieChoice=choice;try{localStorage.setItem("abslovid-cookie-choice",choice);}catch(e){}try{document.cookie="abslovid-cookie-choice="+encodeURIComponent(choice)+"; max-age=15552000; path=/; SameSite=Lax";}catch(e){}area.innerHTML="";}
  $("#cookieAccept").addEventListener("click",function(){done("all");});
  $("#cookieReject").addEventListener("click",function(){done("none");});
  $("#cookieManageBtn").addEventListener("click",function(){
