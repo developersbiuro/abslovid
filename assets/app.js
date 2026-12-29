@@ -1382,16 +1382,17 @@ function renderHome(){
    "description":"Free browser-based video tools. Files never leave your device."});
  var popular=TOOLS.filter(function(t){return t.pop&&t.id!=="video-compressor";}).slice(0,6);
  var comp=toolById("video-compressor");
- var html='<section class="hero"><div class="wrap hero-grid"><div>' +
-  '<p class="kicker"><span class="kdot" aria-hidden="true"></span>FREE ONLINE VIDEO TOOLS</p>' +
+ var html='<section class="hero"><div class="wrap"><div class="hero-meta" aria-hidden="true"><span><b>●</b> 00:00:00:00 — Browser studio</span><span>No upload · No sign-up</span></div></div><div class="wrap hero-grid"><div>' +
+  '<p class="kicker"><span class="kdot" aria-hidden="true"></span>Free online video tools</p>' +
   '<h1>All Your Video Tools <span class="u">in One Place</span></h1>' +
-  '<p class="sub">Compress, convert, edit and optimize videos right in your browser. Your files never leave your device — there is no upload step at all.</p>' +
+  '<p class="sub">Compress, convert and edit videos right in your browser. Your files never leave your device — there is no upload step at all.</p>' +
   '<div class="hero-drop primary" id="featuredDrop">' +
-  '<span class="drop-ic">'+icon("upload",26)+'</span>' +
-  '<button class="btn primary big" type="button" id="chooseVideoBtn">Choose video</button>' +
-  '<div class="drop-or">or drop / paste a file here</div>' +
-  '<div class="drop-meta">MP4, MOV, WebM, AVI, MKV &nbsp;|&nbsp; up to 500 MB (200 MB on phones) &nbsp;|&nbsp; runs on your device</div></div>' +
-  '<div class="preset-row" role="group" aria-label="Compress presets">' +
+  '<span class="drop-ic">'+icon("upload",24)+'</span>' +
+  '<div class="drop-copy"><div class="drop-title">Drop a video to compress</div>' +
+  '<div class="drop-or">or paste a file here — it opens in the compressor</div>' +
+  '<div class="drop-meta">MP4 · MOV · WebM · AVI · MKV — up to 500 MB (200 MB on phones)</div></div>' +
+  '<button class="btn primary big" type="button" id="chooseVideoBtn">Choose video</button></div>' +
+  '<div class="preset-row" role="group" aria-label="Compress presets"><span class="preset-label">Compress for</span>' +
    [["whatsapp","WhatsApp"],["discord10","Discord (10 MB)"],["email","Email (25 MB)"],["instagram","Instagram"]].map(function(pr){
     return '<button class="chip preset-chip" data-preset="'+pr[0]+'">'+pr[1]+'</button>';}).join("") +
   '</div>' +
@@ -1410,8 +1411,6 @@ function renderHome(){
   '<div class="thumb"><span class="scrub" aria-hidden="true"><i></i><b></b></span><span class="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="#fff"/></svg></span></div>' +
   '<div class="strip"><span class="head"></span></div>' +
   '<div class="sizes"><span class="from">148 MB</span><span aria-hidden="true">→</span><span class="to">21 MB</span><span class="pct">−86%</span></div>' +
-  '<div class="sizebars" aria-hidden="true"><div class="sb-row"><span class="sb-lab">Original</span><span class="sb-track"><i class="sb-fill from" style="width:100%"></i></span><span class="sb-val">148 MB</span></div>' +
-  '<div class="sb-row"><span class="sb-lab">Compressed</span><span class="sb-track"><i class="sb-fill to" style="width:14%"></i></span><span class="sb-val">21 MB</span></div></div>' +
   '<div class="prog"><i></i></div>' +
   '<div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86% · ~12s left</span></div>' +
   '</div></div></div></div><div class="ruler"></div></section>';
