@@ -2745,7 +2745,7 @@ function buildMega(){
  $$("a",mega).forEach(function(a){a.addEventListener("click",function(){mega.hidden=true;$("#megaBtn").setAttribute("aria-expanded","false");});});
 }
 function initTheme(){
- var saved=null;try{saved=localStorage.getItem("abslovid-theme");}catch(e){}
+ var saved=null;try{saved=localStorage.getItem("abslovid-theme-v2");}catch(e){}
  document.documentElement.setAttribute("data-theme",saved==="dark"?"dark":"light");
  updateThemeBtn();
 }
@@ -2821,7 +2821,7 @@ $("#themeBtn").addEventListener("click",function(){
  var cur=document.documentElement.getAttribute("data-theme");
  var next=cur==="dark"?"light":"dark";
  document.documentElement.setAttribute("data-theme",next);
- try{localStorage.setItem("abslovid-theme",next);}catch(e){}
+ try{localStorage.setItem("abslovid-theme-v2",next);}catch(e){}
  updateThemeBtn();
 });
 document.addEventListener("keydown",function(e){
