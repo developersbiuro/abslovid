@@ -47,7 +47,7 @@ header.site{position:sticky;top:0;z-index:80;background:var(--header-bg);color:v
 .header-in{display:flex;align-items:center;gap:22px;height:62px}
 .logo{display:flex;align-items:center;gap:10px;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:21px;color:var(--header-ink);letter-spacing:-.02em;flex:none}
 .logo:hover{text-decoration:none}
-.logo-mark{width:32px;height:32px;border-radius:6px;background:var(--accent);display:grid;place-items:center;flex:none}
+.logo-mark{width:34px;height:34px;display:grid;place-items:center;flex:none}
 .logo em{font-style:normal;color:var(--accent)}
 nav.main{display:flex;gap:2px;align-items:center}
 nav.main>a,nav.main>button{color:var(--header-ink);font-weight:600;font-size:15px;padding:9px 12px;border-radius:6px;min-height:40px;display:inline-flex;align-items:center;gap:6px;background:none;border:0}
