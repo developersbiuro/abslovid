@@ -1386,8 +1386,6 @@ function renderHome(){
   '<p class="kicker"><span class="kdot" aria-hidden="true"></span>FREE ONLINE VIDEO TOOLS</p>' +
   '<h1>All Your Video Tools <span class="u">in One Place</span></h1>' +
   '<p class="sub">Compress, convert, edit and optimize videos right in your browser. Your files never leave your device — there is no upload step at all.</p>' +
-  '<div class="hero-cta-row"><button class="btn primary big" type="button" id="heroUploadBtn">'+icon("upload",17)+' Upload Video</button>' +
-  '<a class="btn secondary big" href="/tools/">Explore All Tools</a></div>' +
   '<div class="hero-drop primary" id="featuredDrop">' +
   '<span class="drop-ic">'+icon("upload",26)+'</span>' +
   '<button class="btn primary big" type="button" id="chooseVideoBtn">Choose video</button>' +
