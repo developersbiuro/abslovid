@@ -1352,12 +1352,12 @@ function setMeta(title,desc,jsonld,robots){
  $("#jsonld").textContent=JSON.stringify(jsonld||{});
 }
 function toolCard(t){
- return '<a class="tool-card'+(t.hot?" hot":"")+'" href="/tool/'+t.id+'/">'+
+ return '<a class="tool-card tint-'+t.cat+(t.hot?" hot":"")+'" href="/tool/'+t.id+'/">'+
   '<span class="ic">'+icon(t.icon,20)+'</span><h3>'+esc(t.name)+'</h3><p>'+esc(t.desc)+'</p>'+
   '<span class="go">Open tool <span aria-hidden="true">→</span></span></a>';
 }
 function toolRow(t){
- return '<a class="tool-row" href="/tool/'+t.id+'/"><span class="ic">'+icon(t.icon,17)+'</span>'+
+ return '<a class="tool-row tint-'+t.cat+'" href="/tool/'+t.id+'/"><span class="ic">'+icon(t.icon,17)+'</span>'+
   '<span class="meta"><span class="name">'+esc(t.name)+'</span><span class="line">'+esc(t.desc)+'</span></span>'+
   '<span class="arrow" aria-hidden="true">→</span></a>';
 }
@@ -1383,7 +1383,7 @@ function renderHome(){
  var popular=TOOLS.filter(function(t){return t.pop&&t.id!=="video-compressor";}).slice(0,6);
  var comp=toolById("video-compressor");
  var html='<section class="hero"><div class="wrap hero-grid"><div>' +
-  '<p class="kicker">FREE ONLINE VIDEO TOOLS</p>' +
+  '<p class="kicker"><span class="kdot" aria-hidden="true"></span>FREE ONLINE VIDEO TOOLS</p>' +
   '<h1>All Your Video Tools <span class="u">in One Place</span></h1>' +
   '<p class="sub">Compress, convert, edit and optimize videos right in your browser. Your files never leave your device — there is no upload step at all.</p>' +
   '<div class="hero-cta-row"><button class="btn primary big" type="button" id="heroUploadBtn">'+icon("upload",17)+' Upload Video</button>' +
@@ -1409,9 +1409,11 @@ function renderHome(){
   '<span class="example-pill">Example</span>' +
   '<div class="bar"><span class="dot r"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:6px">abslovid — video compressor</span><span style="margin-left:auto" class="mono">00:01:24:12</span></div>' +
   '<div class="body"><div class="fileline"><span>holiday-recap.mp4</span><span class="mono">1920×1080 · 1:24</span></div>' +
-  '<div class="thumb"><span class="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="#fff"/></svg></span></div>' +
+  '<div class="thumb"><span class="scrub" aria-hidden="true"><i></i><b></b></span><span class="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="#fff"/></svg></span></div>' +
   '<div class="strip"><span class="head"></span></div>' +
   '<div class="sizes"><span class="from">148 MB</span><span aria-hidden="true">→</span><span class="to">21 MB</span><span class="pct">−86%</span></div>' +
+  '<div class="sizebars" aria-hidden="true"><div class="sb-row"><span class="sb-lab">Original</span><span class="sb-track"><i class="sb-fill from" style="width:100%"></i></span><span class="sb-val">148 MB</span></div>' +
+  '<div class="sb-row"><span class="sb-lab">Compressed</span><span class="sb-track"><i class="sb-fill to" style="width:14%"></i></span><span class="sb-val">21 MB</span></div></div>' +
   '<div class="prog"><i></i></div>' +
   '<div class="proglabel"><span>Compressing… H.264 · 720p</span><span>86% · ~12s left</span></div>' +
   '</div></div></div></div><div class="ruler"></div></section>';
