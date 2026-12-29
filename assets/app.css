@@ -547,3 +547,45 @@ body{font-size:16px}
 @media (prefers-reduced-motion:reduce){
  *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
+
+/* ===== compressor/tool workspace refinement 29 Dec 2026 ===== */
+.workspace{padding:32px}
+.settings{gap:18px;margin-top:26px;padding-top:26px}
+.settings .field{background:var(--soft);border:1px solid var(--border);border-radius:16px;padding:18px;min-width:0}
+.settings .field.check{align-items:center;padding-top:18px}
+.field label{font-size:14.5px;margin-bottom:10px}
+.field .hint{font-size:13.5px;line-height:1.55;color:var(--muted);margin-top:10px}
+.field input[type=range]{height:44px}
+.seg{gap:8px}
+.seg button{flex:0 1 auto}
+.file-row{padding:16px 18px;border-radius:16px;align-items:flex-start}
+.file-row .name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.4;font-size:15px}
+.file-row .sub{margin-top:3px;overflow-wrap:anywhere}
+.row-btn{width:44px;height:44px;border-radius:10px}
+.preview-box{margin:20px 0}
+.preview-box video{border-radius:16px;border:1px solid var(--border);max-height:min(460px,62vh)}
+.preview-cap{font-size:13.5px;margin-top:10px}
+.progress-wrap{background:var(--soft);border:1px solid var(--border);border-radius:16px;padding:18px}
+.progress-label{font-size:14.5px}
+.result{padding:28px}
+.result .btn.primary{min-height:52px;font-size:16px;padding:13px 26px}
+.actions{margin-top:26px}
+.actions .btn{min-height:50px}
+.estimate{padding:17px 20px;line-height:1.55}
+details.advanced{padding:6px 18px 18px}
+details.advanced .settings{margin-top:8px;padding-top:8px}
+@media (max-width:840px){
+ .workspace{padding:22px 18px}
+ .settings .field{padding:16px}
+}
+@media (max-width:640px){
+ .workspace{padding:18px 14px;border-radius:18px}
+ .settings{gap:14px;margin-top:20px;padding-top:20px}
+ .settings .field{padding:15px;border-radius:14px}
+ .seg button{flex:1 1 42%;padding:10px 12px}
+ .file-row{padding:14px;gap:11px}
+ .result{padding:20px 16px}
+ .result .btn.primary{width:100%}
+ .progress-wrap{padding:15px}
+}
+@media (max-width:640px){.grid.c3{grid-template-columns:minmax(0,1fr)}}
