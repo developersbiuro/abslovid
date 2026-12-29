@@ -589,3 +589,8 @@ details.advanced .settings{margin-top:8px;padding-top:8px}
  .progress-wrap{padding:15px}
 }
 @media (max-width:640px){.grid.c3{grid-template-columns:minmax(0,1fr)}}
+
+/* compressor: short default view — preset row full width, rest paired */
+.compressor-settings>.field:first-of-type{grid-column:1/-1}
+.compressor-settings details.advanced summary{font-size:15px}
+.compressor-settings details.advanced summary::after{content:" — optional, most people never need these";font-weight:500;color:var(--muted);font-size:13.5px}

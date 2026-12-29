@@ -92,16 +92,16 @@ var TOOLS=[
  desc:"Shrink a video for WhatsApp, Discord, email or an upload limit. Use a preset, a target size, or set quality yourself — and see the saving before you download.",
  keywords:"compress shrink reduce file size smaller whatsapp discord email",
  controls:[
-  seg("preset","Preset",[["custom","Custom"],["email","Email · 25 MB"],["whatsapp","WhatsApp"],["discord10","Discord · 10 MB"],["discord25","Discord · 25 MB"],["instagram","Instagram"],["tiktok","TikTok"],["youtube","YouTube"]],"custom","Presets set target size, resolution and format for you. You can still adjust everything after."),
-  seg("targetChip","Target size (one tap)",[["none","No target"],["5","5 MB"],["10","10 MB"],["16","16 MB"],["25","25 MB"],["custom","Custom"]],"none","Pick a size and the encoder aims to land at or under it — for example 30 MB → 5 MB. Resolution is suggested automatically from the resulting bitrate."),
-  rng("reducePct","Reduce size by",0,95,50,"%","Drag to choose how much smaller you want it — 30 MB at 83% becomes about 5 MB. The estimated output size below updates live. Or type any exact target size in MB further down."),
-  seg("level","Compression level",[["low","Low"],["medium","Medium"],["high","High"],["custom","Custom"]],"medium","Low keeps the most quality. High makes the smallest file."),
-  rng("quality","Quality (CRF-based)",10,100,78,"%","Default is visually near-identical (CRF ~23). Higher quality means a larger file. Used when bitrate mode is Auto."),
-  sel("res","Resolution",[["orig","Original"],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"]],"orig","Downscaling is the fastest way to shrink a big video. Videos are never upscaled."),
-  sel("format","Output format",[["mp4","MP4 · H.264 (recommended)"],["webm","WebM · VP8"]],"mp4"),
-  seg("mode","Bitrate mode",[["auto","Auto (quality)"],["target","Target file size"],["custom","Custom bitrate"]],"auto"),
-  numC("targetMB","…or exact target size (MB)",10,"Type any size you want — 5, 7.5, 12, whatever you need. Estimated output and quality update as you type."),
-  {k:"advanced",type:"advanced",label:"Advanced — FPS & bitrate",controls:[
+  seg("preset","Compress for",[["custom","My own size"],["whatsapp","WhatsApp"],["discord10","Discord · 10 MB"],["discord25","Discord · 25 MB"],["email","Email · 25 MB"],["instagram","Instagram"],["tiktok","TikTok"],["youtube","YouTube"]],"custom","Pick where the video is going — or choose My own size and set it below."),
+  numC("targetMB","Target size (MB)",10,"Type any size — 5, 7.5, 12. The result aims to land at or under it."),
+  rng("reducePct","…or reduce size by",0,95,50,"%","Drag instead of typing: 30 MB at 83% becomes about 5 MB."),
+  sel("res","Resolution",[["orig","Original"],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"]],"orig","Lower resolution = smaller file. Videos are never upscaled."),
+  {k:"advanced",type:"advanced",label:"Advanced settings",controls:[
+    seg("targetChip","Quick target sizes",[["none","No target"],["5","5 MB"],["10","10 MB"],["16","16 MB"],["25","25 MB"],["custom","Typed size"]],"none","One-tap sizes. Resolution is suggested automatically from the resulting bitrate."),
+    seg("level","Compression level",[["low","Low"],["medium","Medium"],["high","High"],["custom","Custom"]],"medium","Low keeps the most quality. High makes the smallest file."),
+    rng("quality","Quality",10,100,78,"%","Higher quality means a larger file. Used when bitrate mode is Auto."),
+    sel("format","Output format",[["mp4","MP4 · H.264 (recommended)"],["webm","WebM · VP8"]],"mp4"),
+    seg("mode","Bitrate mode",[["auto","Auto (quality)"],["target","Target file size"],["custom","Custom bitrate"]],"auto"),
     sel("fps","Frame rate",[["orig","Original"],["60","60 fps"],["30","30 fps"],["24","24 fps"],["15","15 fps"]],"orig","Lowering fps shrinks the file, especially for screen recordings."),
     numC("bitrate","Video bitrate (kbps)",1500,"Only used in Custom bitrate mode. 800–2500 kbps suits most 720p video."),
     numC("audioBr","Audio bitrate (kbps)",128),
@@ -1980,7 +1980,7 @@ function renderWorkspace(t,landing){
   (t.timeline?'<div id="timelineArea"></div>':"")+
   (t.second?'<div id="secondArea" style="margin-top:16px"></div>':"")+
   '<div id="extraPanel"></div>'+
-  (t.controls&&t.controls.length?'<div class="settings" id="settings"><h3>Settings</h3>'+t.controls.map(controlHtml).join("")+
+  (t.controls&&t.controls.length?'<div class="settings'+(t.id==="video-compressor"?" compressor-settings":"")+'" id="settings"><h3>'+(t.id==="video-compressor"?"How small do you want it?":"Settings")+'</h3>'+t.controls.map(controlHtml).join("")+
    (t.id==="video-compressor"?'<div class="estimate" id="estimate">Add a video to see the estimated output size.</div>':"")+'</div>':"")+
   '<div id="alertArea"></div>'+
   '<div class="progress-wrap" id="progressWrap"><div class="progress-track"><div class="progress-fill indet" id="progressFill"></div></div>'+
