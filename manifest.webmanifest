@@ -1,0 +1,13 @@
+{
+  "name": "AbsloVid — Free Online Video Tools",
+  "short_name": "AbsloVid",
+  "description": "Free browser-based video tools. Files never leave your device.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#F0441E",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

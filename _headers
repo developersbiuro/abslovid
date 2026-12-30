@@ -1,6 +1,14 @@
-# Cloudflare Pages / Netlify _headers — enables the multi-threaded FFmpeg core.
+# Cloudflare Pages / Netlify only — GitHub Pages IGNORES this file.
+# AbsloVid currently deploys on GitHub Pages; multi-threaded FFmpeg there
+# comes from /coi-sw.js (COOP same-origin + COEP credentialless).
+# credentialless (not require-corp) is the more compatible isolation mode.
+# BEFORE enabling AdSense: test ad scripts under credentialless COEP —
+# if ads break, the trade-off is single-thread engine vs ads. Do not
+# silently drop isolation: user chose speed + max free limit (29 Dec 2026).
 /*
   Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Embedder-Policy: credentialless
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

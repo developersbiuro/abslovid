@@ -1391,8 +1391,8 @@ function setMeta(title,desc,jsonld,robots){
  $("#ogTitle").setAttribute("content",title);
  $("#ogDesc").setAttribute("content",desc);
  $("#metaRobots").setAttribute("content",robots||"index, follow");
- var clean=location.pathname!=="/"&&location.pathname!=="/index.html"?location.pathname:
-  (location.hash&&location.hash!=="#/"?location.hash.slice(1)+"/":"/");
+ var clean=location.pathname==="/index.html"?"/":location.pathname;
+ if(clean.length>1&&clean.slice(-1)!=="/")clean+="/";
  $("#canonical").setAttribute("href","https://vid.abslorank.top"+clean);
  var ogu=$("#ogUrl");if(ogu)ogu.setAttribute("content","https://vid.abslorank.top"+clean);
  $("#jsonld").textContent=JSON.stringify(jsonld||{});
@@ -1443,7 +1443,7 @@ function renderHome(){
     return '<button class="chip preset-chip" data-preset="'+pr[0]+'">'+pr[1]+'</button>';}).join("") +
   '</div>' +
   '<div class="hero-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
-  '<input type="search" id="heroSearch" placeholder="Search tools — try “compress” or “mp3”…  ( / )" aria-label="Search video tools" autocomplete="off">' +
+  '<input type="search" id="heroSearch" placeholder="Search tools — try compress or mp3 ( / )" aria-label="Search video tools" autocomplete="off">' +
   '<div class="search-drop" id="heroDrop" hidden></div></div>' +
   '<div class="hero-points">' +
    '<span>'+icon("check",15)+' Free to Use</span>' +
@@ -1532,7 +1532,7 @@ function renderHome(){
 
  attachSearch($("#heroSearch"),$("#heroDrop"));
  $$("[data-goto]").forEach(function(b){b.addEventListener("click",function(){location.hash=b.getAttribute("data-goto");});});
- $$("[data-preset]").forEach(function(b){b.addEventListener("click",function(){pendingPreset=b.getAttribute("data-preset");location.hash="#/tool/video-compressor";});});
+ $$("[data-preset]").forEach(function(b){b.addEventListener("click",function(){pendingPreset=b.getAttribute("data-preset");navigate("/tool/video-compressor/");});});
  var catBtns=$$("[data-scrollto]");
  catBtns.forEach(function(b,i){
   b.addEventListener("click",function(){
@@ -1557,7 +1557,7 @@ function renderHome(){
  var drop=$("#featuredDrop");
  var heroUp=$("#heroUploadBtn");
  if(heroUp)heroUp.addEventListener("click",function(){pickFile(VIDEO_ACCEPT,false,takeFile);});
- function takeFile(file){if(!file)return;pendingFile=file;location.hash="#/tool/video-compressor";}
+ function takeFile(file){if(!file)return;pendingFile=file;navigate("/tool/video-compressor/");}
  drop.addEventListener("click",function(){pickFile(VIDEO_ACCEPT,false,takeFile);});
  var chooseBtn=$("#chooseVideoBtn");
  if(chooseBtn)chooseBtn.addEventListener("click",function(e){e.stopPropagation();pickFile(VIDEO_ACCEPT,false,takeFile);});
@@ -1566,7 +1566,7 @@ function renderHome(){
  ["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("drag");});});
  drop.addEventListener("drop",function(e){takeFile(e.dataTransfer.files[0]);});
  document.onpaste=function(e){
-  if(location.hash&&location.hash!=="#/"&&location.hash!=="#")return;
+  if(location.pathname!=="/"&&location.pathname!=="/index.html")return;
   var f=e.clipboardData&&e.clipboardData.files&&e.clipboardData.files[0];
   if(f)takeFile(f);
  };
@@ -1889,14 +1889,14 @@ function attachSearch(input,drop){
    return '<button type="button" data-tool="'+t.id+'">'+icon(t.icon,16)+'<span>'+esc(t.name)+'</span><span class="cat">'+esc(t.cat)+'</span></button>';
   }).join(""):'<div class="none">No tools match “'+esc(q)+'”. Press Enter to browse all tools.</div>';
   $$("button[data-tool]",drop).forEach(function(b){
-   b.addEventListener("mousedown",function(e){e.preventDefault();drop.hidden=true;input.value="";location.hash="#/tool/"+b.getAttribute("data-tool");});
+   b.addEventListener("mousedown",function(e){e.preventDefault();drop.hidden=true;input.value="";navigate("/tool/"+b.getAttribute("data-tool")+"/");});
   });
  }
  input.addEventListener("input",draw);
  input.addEventListener("focus",draw);
  input.addEventListener("blur",function(){setTimeout(function(){drop.hidden=true;},150);});
  input.addEventListener("keydown",function(e){
-  if(e.key==="Enter"){drop.hidden=true;location.hash="#/tools?q="+encodeURIComponent(input.value);}
+  if(e.key==="Enter"){drop.hidden=true;navigate("/tools/?q="+encodeURIComponent(input.value));}
   if(e.key==="Escape")drop.hidden=true;
  });
 }
@@ -2017,17 +2017,17 @@ function renderWorkspace(t,landing){
   (t.timeline?'<div id="timelineArea"></div>':"")+
   (t.second?'<div id="secondArea" style="margin-top:16px"></div>':"")+
   '<div id="extraPanel"></div>'+
-  (t.controls&&t.controls.length?'<div class="settings'+(t.id==="video-compressor"?" compressor-settings":"")+'" id="settings"><h3>'+(t.id==="video-compressor"?"How small do you want it?":"Settings")+'</h3>'+t.controls.map(controlHtml).join("")+
+  (t.controls&&t.controls.length?'<div hidden class="settings'+(t.id==="video-compressor"?" compressor-settings":"")+'" id="settings"><h3>'+(t.id==="video-compressor"?"How small do you want it?":"Settings")+'</h3>'+t.controls.map(controlHtml).join("")+
    (t.id==="video-compressor"?'<div class="estimate" id="estimate">Add a video to see the estimated output size.</div>':"")+'</div>':"")+
   '<div id="alertArea"></div>'+
   '<div class="progress-wrap" id="progressWrap"><div class="progress-track"><div class="progress-fill indet" id="progressFill"></div></div>'+
   '<div class="progress-label"><span id="progressText" aria-live="polite">Processing…</span><span class="mono" id="progressPct"></span></div></div>'+
-  '<div class="actions" id="actions">'+
+  '<div hidden class="actions" id="actions">'+
    '<button class="btn primary big" id="processBtn" disabled>'+icon("zap",17)+' '+esc(t.label||"Start processing")+'</button>'+
    '<button class="btn danger-ghost" id="cancelBtn" hidden>'+icon("x",16)+' Cancel</button>'+
    '<button class="btn ghost" id="resetBtn">Reset</button>'+
   '</div>'+
-  '<div class="sticky-bar" id="stickyBar"><button class="btn primary" id="stickyProcess" disabled>'+esc(t.label||"Start")+'</button></div>'+
+  '<div hidden class="sticky-bar" id="stickyBar"><button class="btn primary" id="stickyProcess" disabled>'+esc(t.label||"Start")+'</button></div>'+
   '<div id="resultArea"></div></div>';
 
  var dropArea=$("#dropArea"),fileList=$("#fileList"),previewArea=$("#previewArea");
@@ -2072,9 +2072,14 @@ function renderWorkspace(t,landing){
   if(total>200*1024*1024)alertBox("warn","Heads up: "+fmtBytes(total)+" total is heavy for in-browser processing"+(IS_MOBILE?" on a phone — it can take a long time and needs plenty of free memory; if the tab crashes, trim the video into smaller parts first":"")+". Keep this tab open and in focus. You can cancel at any time.");
   if(t.id==="reverse-video")alertBox("warn","Reverse holds every frame in memory. Short clips (under ~90 seconds) work best; longer videos will be refused with an explanation.");
   drawFiles();drawPreview();updateProcessBtn();updateEstimate();
+  if(t.kind==="ffmpeg"&&typeof ensureEngineScripts==="function")ensureEngineScripts().catch(function(){});
  }
  function drawFiles(){
-  if(!S.files.length){fileList.innerHTML="";showDrop();return;}
+  var has=S.files.length>0;
+  var st=$("#settings");if(st)st.hidden=!has;
+  var ac=$("#actions");if(ac)ac.hidden=!has;
+  var sb=$("#stickyBar");if(sb)sb.hidden=!has;
+  if(!has){fileList.innerHTML="";showDrop();return;}
   dropArea.innerHTML=t.multiple?'<div style="margin-bottom:12px"><button class="btn ghost" id="addMoreBtn">'+icon("upload",15)+' Add more files</button></div>':"";
   if(t.multiple)$("#addMoreBtn").addEventListener("click",function(){pickFile(accept,true,addFiles);});
   fileList.innerHTML=S.files.map(function(f,i){
@@ -2858,6 +2863,11 @@ function renderYtThumb(t){
 }
 
 /* ===== chrome: mega menu, theme, cookie, router ===== */
+function navigate(url){
+ if(location.pathname+location.search===url){route();return;}
+ try{history.pushState(null,"",url);}catch(e){location.href=url;return;}
+ route();
+}
 function buildMega(){
  var mega=$("#megaMenu");
  mega.innerHTML='<div class="mega-in">'+CATEGORIES.map(function(cat){
@@ -2876,11 +2886,12 @@ function updateThemeBtn(){
  $("#themeBtn").innerHTML=icon(dark?"sun2":"moon",18);
  $("#themeBtn").setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode");
 }
+var ADS_ENABLED=false; /* flip only when ads + publisher ID are live */
 function showCookieBar(){
- if(cookieChoice)return;
+ if(!ADS_ENABLED||cookieChoice)return;
  var area=$("#cookieArea");
  area.innerHTML='<div class="cookie-bar" role="dialog" aria-label="Cookie consent">'+
-  '<h3>Cookies &amp; ads</h3><p>AbsloVid currently runs no ads and sets no tracking cookies. Reserved ad slots stay hidden until an ad programme is approved — your choice here controls whether ad scripts may load if that changes. See the <a href="/page/cookies/">Cookie Policy</a>.</p>'+
+  '<p><strong>Cookies &amp; ads.</strong> Your choice controls ad cookies. See the <a href="/page/cookies/">Cookie Policy</a>.</p>'+
   '<div id="cookieManage" hidden><p style="margin-top:10px"><label style="display:flex;gap:9px;align-items:center;font-weight:600;color:var(--ink)"><input type="checkbox" id="cookieAds" style="width:19px;height:19px;accent-color:var(--accent)"> Allow advertising cookies (only if ads are ever enabled)</label></p></div>'+
   '<div class="actions"><button class="btn primary" id="cookieAccept">Accept</button>'+
   '<button class="btn ghost" id="cookieReject">Reject</button>'+
@@ -2896,21 +2907,18 @@ function showCookieBar(){
 }
 function route(){
  document.onpaste=null;
- var hash=location.hash||"#/";
- var path=hash.replace(/^#/,"");
- var qIndex=path.indexOf("?");
- var query="";
- if(qIndex>-1){query=path.slice(qIndex+1);path=path.slice(0,qIndex);}
- var parts=path.split("/").filter(Boolean);
- if(!parts.length&&location.pathname&&location.pathname!=="/"){
-  /* clean-URL deployment (GitHub Pages folders): /tool/<slug>/ etc. */
-  var segs=location.pathname.split("/").filter(Boolean);
-  var known=["tool","category","guide","guides","tools","coming-soon","page"];
-  for(var i=0;i<segs.length;i++){
-   if(known.indexOf(segs[i])>-1){parts=segs.slice(i);break;}
-  }
+ /* legacy "#/..." URLs -> clean URL */
+ if(location.hash&&location.hash.indexOf("#/")===0){
+  var legacy=location.hash.slice(1);
+  var lq=legacy.indexOf("?");
+  var lpath=lq>-1?legacy.slice(0,lq):legacy;
+  var lquery=lq>-1?legacy.slice(lq):"";
+  if(lpath.length>1&&lpath.slice(-1)!=="/")lpath+="/";
+  try{history.replaceState(null,"",lpath+lquery);}catch(e){}
  }
- if(!parts.length)renderHome();
+ var parts=location.pathname.split("/").filter(Boolean);
+ var query=location.search?location.search.slice(1):"";
+ if(!parts.length||parts[0]==="index.html")renderHome();
  else if(parts[0]==="tools")renderAllTools(new URLSearchParams(query).get("q")||"");
  else if(parts[0]==="tool"&&parts[1])renderTool(parts[1]);
  else if(parts[0]==="category"&&parts[1])renderCategory(parts[1]);
@@ -2920,18 +2928,37 @@ function route(){
  else if(parts[0]==="page"&&parts[1])renderInfoPage(parts[1]);
  else render404();
  window.scrollTo(0,0);
- $("#mainNav").classList.remove("open");
- $("#menuBtn").setAttribute("aria-expanded","false");
- $("#megaMenu").hidden=true;
+ var nav=$("#mainNav");if(nav)nav.classList.remove("open");
+ document.body.classList.remove("nav-open");
+ var mb=$("#menuBtn");if(mb)mb.setAttribute("aria-expanded","false");
+ var mega=$("#megaMenu");if(mega)mega.hidden=true;
+ if(typeof fitSearchPlaceholder==="function")fitSearchPlaceholder();
 }
-window.addEventListener("hashchange",route);
+window.addEventListener("popstate",route);
+window.addEventListener("hashchange",function(){
+ if(location.hash&&location.hash.indexOf("#/")===0)route();
+});
+/* instant clean-URL navigation, full-page fallback if JS/router fails */
+document.addEventListener("click",function(e){
+ if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+ var a=e.target.closest?e.target.closest("a[href]"):null;
+ if(!a||a.target==="_blank"||a.hasAttribute("download"))return;
+ var href=a.getAttribute("href");
+ if(!href||href.charAt(0)!=="/"||href.indexOf("//")===0)return;
+ if(/\.(xml|txt|svg|png|jpg|jpeg|webp|zip|webmanifest)$/i.test(href.split("?")[0]))return;
+ e.preventDefault();
+ navigate(href);
+});
 $("#menuBtn").addEventListener("click",function(){
  var nav=$("#mainNav"),open=nav.classList.toggle("open");
+ document.body.classList.toggle("nav-open",open);
  this.setAttribute("aria-expanded",open?"true":"false");
+ this.setAttribute("aria-label",open?"Close menu":"Open menu");
+ if(open){var f=$("a,button",nav);if(f)f.focus();}
 });
 $("#megaBtn").addEventListener("click",function(){
  var mega=$("#megaMenu");
- if(window.innerWidth<=840){location.hash="#/tools";return;}
+ if(window.innerWidth<=840){navigate("/tools/");return;}
  mega.hidden=!mega.hidden;
  this.setAttribute("aria-expanded",mega.hidden?"false":"true");
 });
@@ -2951,9 +2978,11 @@ document.addEventListener("keydown",function(e){
   e.preventDefault();
   var hs=$("#heroSearch");
   if(hs){hs.focus();hs.scrollIntoView({block:"center"});}
-  else{location.hash="#/";setTimeout(function(){var h=$("#heroSearch");if(h)h.focus();},60);}
+  else{navigate("/");setTimeout(function(){var h=$("#heroSearch");if(h)h.focus();},60);}
  }
  if(e.key==="Escape"){
+  var navEl=$("#mainNav");
+  if(navEl&&navEl.classList.contains("open")){navEl.classList.remove("open");document.body.classList.remove("nav-open");$("#menuBtn").setAttribute("aria-expanded","false");$("#menuBtn").focus();}
   var mega=$("#megaMenu");
   if(mega&&!mega.hidden){mega.hidden=true;$("#megaBtn").setAttribute("aria-expanded","false");$("#megaBtn").focus();}
  }
@@ -2965,9 +2994,21 @@ var msb=$("#mobileSearchBtn");
 if(msb)msb.addEventListener("click",function(){
  var hs=$("#heroSearch");
  if(hs){hs.focus();hs.scrollIntoView({block:"center"});}
- else{location.hash="#/";setTimeout(function(){var h=$("#heroSearch");if(h)h.focus();},60);}
+ else{navigate("/");setTimeout(function(){var h=$("#heroSearch");if(h)h.focus();},60);}
+});
+document.addEventListener("keydown",function(e){
+ if(e.key!=="Tab")return;
+ var navEl=$("#mainNav");
+ if(!navEl||!navEl.classList.contains("open")||window.innerWidth>840)return;
+ var items=$$("a[href],button:not([disabled])",navEl).filter(function(el){return el.offsetParent!==null;});
+ if(!items.length)return;
+ var first=items[0],last=items[items.length-1];
+ if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+ else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
 });
 attachSearch($("#headerSearch"),$("#headerDrop"));
+function fitSearchPlaceholder(){var hs=$("#heroSearch");if(hs)hs.placeholder=window.innerWidth<480?"Search tools":"Search tools — try compress or mp3 ( / )";}
+window.addEventListener("resize",fitSearchPlaceholder);
 buildMega();
 initTheme();
 $("#year").textContent=new Date().getFullYear();
