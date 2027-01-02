@@ -134,9 +134,9 @@ var TOOLS=[
   {k:"advanced",type:"advanced",label:"Advanced settings",controls:[
     seg("targetChip","Quick target sizes",[["none","No target"],["5","5 MB"],["10","10 MB"],["16","16 MB"],["25","25 MB"],["custom","Typed size"]],"none","One-tap sizes. Resolution is suggested automatically from the resulting bitrate."),
     seg("level","Compression level",[["low","Low"],["medium","Medium"],["high","High"],["custom","Custom"]],"medium","Low keeps the most quality. High makes the smallest file."),
-    rng("quality","Quality",10,100,78,"%","Higher quality means a larger file. Used when bitrate mode is Auto."),
+    rng("quality","Quality",10,100,78,"%","Quality mode only (Advanced → Mode). Higher quality = larger file; final size will vary."),
     sel("format","Output format",[["mp4","MP4 · H.264 (recommended)"],["webm","WebM · VP8"]],"mp4"),
-    seg("mode","Bitrate mode",[["auto","Auto (quality)"],["target","Target file size"],["custom","Custom bitrate"]],"auto"),
+    seg("mode","Mode",[["target","Target size"],["auto","Quality — size varies"],["custom","Custom bitrate"]],"target","Target size is the default: type a size or drag the slider and the result lands at or under it. Quality mode ignores the target — final size will vary."),
     sel("fps","Frame rate",[["orig","Original"],["60","60 fps"],["30","30 fps"],["24","24 fps"],["15","15 fps"]],"orig","Lowering fps shrinks the file, especially for screen recordings."),
     numC("bitrate","Video bitrate (kbps)",1500,"Only used in Custom bitrate mode. 800–2500 kbps suits most 720p video."),
     numC("audioBr","Audio bitrate (kbps)",128),
@@ -2076,6 +2076,10 @@ function renderWorkspace(t,landing){
   var total=S.files.reduce(function(a,f){return a+f.size;},0);
   if(total>200*1024*1024)alertBox("warn","Heads up: "+fmtBytes(total)+" total is heavy for in-browser processing"+(IS_MOBILE?" on a phone — it can take a long time and needs plenty of free memory; if the tab crashes, trim the video into smaller parts first":"")+". Keep this tab open and in focus. You can cancel at any time.");
   if(t.id==="reverse-video")alertBox("warn","Reverse holds every frame in memory. Short clips (under ~90 seconds) work best; longer videos will be refused with an explanation.");
+  if(t.id==="video-compressor"&&S.files.length){
+   var presetNow=collectVals().preset||"custom";
+   if(presetNow==="custom")applyPreset("custom");else applyPreset(presetNow);
+  }
   drawFiles();drawPreview();updateProcessBtn();updateEstimate();
   if(t.kind==="ffmpeg"&&typeof ensureEngineScripts==="function")ensureEngineScripts().catch(function(){});
  }
@@ -2306,6 +2310,7 @@ function renderWorkspace(t,landing){
     b.classList.add("on");
     var key=group.getAttribute("data-seg"),val=b.getAttribute("data-v");
     if(t.id==="video-compressor"&&key==="level"){
+     setControl("mode","auto"); /* level/quality = explicit Quality mode, target ignored */
      if(val==="low"){setControl("quality",85);setControl("res","orig");}
      if(val==="medium"){setControl("quality",78);}
      if(val==="high"){setControl("quality",45);setControl("res","720");}
@@ -2342,7 +2347,8 @@ function renderWorkspace(t,landing){
    if(t.id==="video-compressor"&&r.getAttribute("data-k")==="reducePct"&&S.files.length){
     var origMB=S.files[0].size/1024/1024;
     var tMB=Math.max(0.1,Math.round(origMB*(1-(+r.value)/100)*10)/10);
-    setControl("mode","target");setControl("targetMB",tMB);
+    setControl("mode","target");S.applyingPreset=true;setControl("targetMB",tMB);S.applyingPreset=false;
+    var presetGroup=$('[data-seg="preset"]');if(presetGroup)$$("button",presetGroup).forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v")==="custom");});
     var chip=$('[data-seg="targetChip"]');if(chip)$$("button",chip).forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v")==="custom");});
    }
    updateEstimate();
@@ -2351,10 +2357,10 @@ function renderWorkspace(t,landing){
  });
  $$("select,input",ws).forEach(function(el){
   el.addEventListener("input",function(){
-   if(t.id==="video-compressor"&&el.getAttribute("data-k")==="targetMB"&&S.files.length&&+el.value>0){
+   if(t.id==="video-compressor"&&el.getAttribute("data-k")==="targetMB"&&+el.value>0){
     setControl("mode","target");
-    var pct=Math.round(clamp((1-(+el.value)/(S.files[0].size/1024/1024))*100,0,95));
-    var slider=$("#ctl-reducePct");if(slider){slider.value=pct;var rl=$('[data-range-val="reducePct"]');if(rl)rl.textContent=pct+"%";}
+    if(!S.applyingPreset){var pg=$('[data-seg="preset"]');if(pg)$$("button",pg).forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v")==="custom");});}
+    syncReduceFromTarget();
    }
    updateEstimate();
   });
@@ -2371,42 +2377,55 @@ function renderWorkspace(t,landing){
   var extra={grayscale:" grayscale(1)",sepia:" sepia(0.8)",invert:" invert(1)",blur:" blur(3px)"}[v.filter]||"";
   vid.style.filter="brightness("+bright+") contrast("+contrast+") saturate("+sat+")"+extra;
  }
+ function syncReduceFromTarget(){
+  if(!S.files.length)return;
+  var el=$("#ctl-targetMB");if(!el||!(+el.value>0))return;
+  var pct=Math.round(clamp((1-(+el.value)/(S.files[0].size/1024/1024))*100,0,95));
+  var slider=$("#ctl-reducePct");
+  if(slider){slider.value=pct;var rl=$('[data-range-val="reducePct"]');if(rl)rl.textContent=pct+"%";}
+ }
  function applyPreset(p){
+  var origMB=S.files.length?S.files[0].size/1024/1024:0;
+  var half=origMB?Math.max(0.1,Math.round(origMB*0.5*10)/10):10;
   var presets={
+   custom:{mode:"target",targetMB:half,format:"mp4"},
    email:{mode:"target",targetMB:20,res:"720",format:"mp4"},
-   whatsapp:{mode:"auto",quality:60,res:"720",format:"mp4"},
+   whatsapp:{mode:"target",targetMB:16,res:"720",format:"mp4"},
    discord10:{mode:"target",targetMB:9.5,res:"720",format:"mp4"},
    discord25:{mode:"target",targetMB:24,res:"1080",format:"mp4"},
-   instagram:{mode:"auto",quality:72,res:"1080",format:"mp4"},
-   tiktok:{mode:"auto",quality:72,res:"1080",format:"mp4"},
-   youtube:{mode:"auto",quality:82,res:"orig",format:"mp4"}
+   instagram:{mode:"target",targetMB:25,res:"1080",format:"mp4"},
+   tiktok:{mode:"target",targetMB:25,res:"1080",format:"mp4"},
+   youtube:{mode:"target",targetMB:origMB?Math.max(0.1,Math.round(origMB*0.7*10)/10):50,res:"orig",format:"mp4"}
   };
   var cfg=presets[p];if(!cfg)return;
+  S.applyingPreset=true;
   Object.keys(cfg).forEach(function(k){setControl(k,cfg[k]);});
+  S.applyingPreset=false;
+  syncReduceFromTarget();
  }
  function updateEstimate(){
   if(t.id!=="video-compressor")return;
   var box=$("#estimate");if(!box)return;
   if(!S.files.length){box.innerHTML="Add a video to see the estimated output size.";return;}
   var v=collectVals(),orig=S.files[0].size,dur=S.meta.duration||0,est=null,note="";
-  if(v.mode==="target"){est=num(v.targetMB,10)*1024*1024;note="Target-size mode — bitrate is calculated from the video length.";}
+  if(v.mode==="target"){est=num(v.targetMB,10)*1024*1024;note="Target-size mode: the result will land at or just under "+num(v.targetMB,10)+" MB.";}
   else if(v.mode==="custom"&&dur){est=(num(v.bitrate,1500)+num(v.audioBr,128))*1000/8*dur;note="Based on your bitrate and the video length.";}
   else{
    var crf=38-(num(v.quality,68)-10)/90*20;
    var factor=clamp(Math.pow(2,(23-crf)/6),0.04,1.6);
    est=orig*factor*0.55;
    if(v.res!=="orig"&&S.meta.height&&+v.res<S.meta.height)est*=Math.pow(+v.res/S.meta.height,1.6);
-   note="Rough estimate. Smaller file, same quality and faster cannot all be maxed at once — target-size presets (WhatsApp/Discord/email) will reduce quality somewhat to hit the cap.";
+   note="Quality mode — the target size above is ignored and the final size will vary with the content. This is only a rough guess.";
   }
   var pct=orig?Math.round((1-est/orig)*100):0;
   var extra="";
   if(v.mode==="target"&&dur>0){
    var vk2=(num(v.targetMB,10)*1024*1024*8/dur/1000)*0.94-Math.min(num(v.audioBr,128),64);
    var sug=vk2>=4500?"1080p":vk2>=1800?"720p":vk2>=800?"480p":"360p";
-   extra="<br><span style='font-size:13px'>At "+Math.max(60,Math.round(vk2))+" kbps video bitrate, <b>"+sug+"</b> is the sensible resolution — higher would spread the bits too thin and look softer.</span>";
+   extra="<br><span style='font-size:13.5px'>Sensible resolution at this size: <b>"+sug+"</b>.</span>";
    if(vk2<500){
     var alt=num(v.targetMB,10)<10?10:num(v.targetMB,10)<16?16:25;
-    extra+="<br><span style='font-size:13px;color:var(--warning);font-weight:700'>Warning: "+num(v.targetMB,10)+" MB for a "+fmtTime(dur)+" video is very aggressive and will visibly reduce quality.</span> <span style='font-size:13px'>Consider the "+alt+" MB target instead for a cleaner result.</span>";
+    extra+=" <span style='font-size:13.5px;color:var(--warning);font-weight:700'>Very small target for "+fmtTime(dur)+" — quality will drop visibly; "+alt+" MB would look cleaner.</span>";
    }
   }
   /* Honest time estimate: encode time scales with duration x pixels.
@@ -2438,8 +2457,14 @@ function renderWorkspace(t,landing){
   if(!timeNote&&orig>50*1024*1024){
    timeNote="<br><span style='font-size:13px;color:var(--warning);font-weight:700'>Large file ("+fmtBytes(orig)+"): browser encoding can take many minutes, especially at 1080p/4K. Dropping resolution to 720p or trimming first will finish far sooner.</span>";
   }
-  box.innerHTML="Estimated output size: <b style='font-size:18px'>~"+fmtBytes(est)+"</b> · Original: <b>"+fmtBytes(orig)+"</b>"+
-   (pct>0?" · about <b>"+pct+"% smaller</b>":"")+"<br><span style='font-size:13px;color:var(--muted)'>"+note+"</span>"+extra+timeNote;
+  var head=v.mode==="target"
+   ? "Result will be <b style='font-size:20px'>"+fmtBytes(est)+" or under</b>"
+   : v.mode==="custom"
+   ? "Estimated result: <b style='font-size:20px'>~"+fmtBytes(est)+"</b>"
+   : "Quality mode — rough guess <b style='font-size:20px'>~"+fmtBytes(est)+"</b> <span style='font-size:13.5px'>(size will vary)</span>";
+  box.innerHTML=head+"<br><span style='font-size:14px'>Original <b>"+fmtBytes(orig)+"</b>"+
+   (pct>0?" → about <b>"+pct+"% smaller</b>":"")+"</span>"+
+   "<br><span style='font-size:13.5px;color:var(--muted)'>"+note+"</span>"+extra+timeNote;
   $$("[data-speed-fix]",box).forEach(function(b){b.addEventListener("click",function(){
    var fix=b.getAttribute("data-speed-fix");
    if(fix==="720")setControl("res","720");
@@ -2626,7 +2651,7 @@ function renderWorkspace(t,landing){
   if(t.id==="video-compressor"&&/^(mp4|webm|mov)$/.test(ext)&&S.files[0]){
    var origUrl=URL.createObjectURL(S.files[0]);S.urls.push(origUrl);
    preview='<div class="compare-slider"><video src="'+origUrl+'" muted playsinline preload="metadata"></video>'+
-    '<div class="after" id="cmpAfter" style="width:50%"><video src="'+url+'" muted playsinline preload="metadata" style="width:'+'100%"></video></div>'+
+    '<div class="after" id="cmpAfter" style="clip-path:inset(0 50% 0 0)"><video src="'+url+'" muted playsinline preload="metadata"></video></div>'+
     '<span class="tag" style="left:12px">BEFORE '+fmtBytes(origTotal)+'</span>'+
     '<span class="tag" style="right:12px">AFTER '+fmtBytes(totalOut)+'</span>'+
     '<input type="range" id="cmpRange" min="0" max="100" value="50" aria-label="Before and after comparison slider"></div>'+
@@ -2650,6 +2675,10 @@ function renderWorkspace(t,landing){
    '<div class="col"><h4>Result</h4><div class="size">'+fmtBytes(totalOut)+'</div>'+
    '<div class="detail">'+esc(first.name)+'</div></div></div>'+
    (pct>0?'<p class="saving">'+pct+'% smaller than the original</p>':pct<0?'<p class="saving" style="color:var(--muted)">'+Math.abs(pct)+'% larger than the original (settings favour quality)</p>':"")+
+   (t.id==="video-compressor"&&ctx&&ctx.vals&&ctx.vals.mode==="target"
+     ?'<p class="saving" style="color:'+(totalOut<=num(ctx.vals.targetMB,10)*1024*1024?"var(--success)":"var(--warning)")+'">Target '+num(ctx.vals.targetMB,10)+' MB — result '+fmtBytes(totalOut)+(totalOut<=num(ctx.vals.targetMB,10)*1024*1024?" ✓ target hit":" — over target, try Best quality or a slightly smaller target")+'</p>'
+     :t.id==="video-compressor"&&ctx&&ctx.vals&&ctx.vals.mode==="auto"
+     ?'<p class="saving" style="color:var(--muted)">Quality mode was used, so no target size applied.</p>':"")+
    (result.explain?'<p class="encode-note">'+esc(result.explain)+'</p>':"")+
    '<p style="font-size:13.5px;color:var(--muted);margin-top:12px">Download starts instantly — the result is already on your device, no server round-trip.</p><div class="actions">'+result.files.map(function(f){
     var u=URL.createObjectURL(f.blob);S.urls.push(u);
@@ -2660,7 +2689,7 @@ function renderWorkspace(t,landing){
   var cmp=$("#cmpRange");
   if(cmp)cmp.addEventListener("input",function(){
    var after=$("#cmpAfter");
-   if(after)after.style.width=cmp.value+"%";
+   if(after)after.style.clipPath="inset(0 "+(100-cmp.value)+"% 0 0)";
   });
   area.scrollIntoView({behavior:"smooth",block:"nearest"});
  }
