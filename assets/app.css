@@ -629,7 +629,7 @@ details.advanced .settings{margin-top:8px;padding-top:8px}
  .ws-compressor{display:grid;grid-template-columns:300px minmax(0,1fr);column-gap:22px;align-items:start}
  .ws-compressor>#dropArea,.ws-compressor>#fileList,.ws-compressor>#alertArea,
  .ws-compressor>#progressWrap,.ws-compressor>#actions,.ws-compressor>#resultArea{grid-column:1/-1}
- .ws-compressor>#previewArea{grid-column:1;position:sticky;top:92px}
+ .ws-compressor>#previewArea{grid-column:1;position:static;align-self:start}
  .ws-compressor>#settings{grid-column:2;margin-top:0;padding-top:0;border-top:0}
  .ws-compressor .preview-box{margin:0}
  .ws-compressor .preview-box video{max-height:440px}
