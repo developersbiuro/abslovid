@@ -141,15 +141,16 @@ var TOOLS=[
     numC("bitrate","Video bitrate (kbps)",1500,"Only used in Custom bitrate mode. 800–2500 kbps suits most 720p video."),
     numC("audioBr","Audio bitrate (kbps)",128),
     seg("speed","Speed / quality",[["fast","Fast"],["balanced","Balanced"],["best","Best quality"]],"balanced","Balanced is the quality default — clean picture at a good speed. Fast is quicker but visibly softer at small sizes. Best quality uses two-pass encoding for target sizes: the cleanest result at the same size, but about twice as long."),
-    chkC("copyAudio","Copy audio untouched (lossless, faster)",true,"Keeps the original audio stream exactly. Turn off if the result has no sound in your player.")
+    chkC("copyAudio","Copy audio untouched (lossless, faster)",true,"Quality/Custom modes only. AAC/MP3 audio is copied exactly; other codecs (e.g. Vorbis from WebM) are re-encoded to AAC so the MP4 plays everywhere, and the result note says so.")
   ]}
  ],
  build:function(c){
   var v=c.vals,ext=v.format,vf=[];
-  if(v.res!=="orig")vf.push("scale=-2:min(ih\\,"+v.res+")"+(v.speed==="fast"?":flags=bilinear":":flags=lanczos"));
+  /* Portrait-aware cap (Batch 1): the cap is the SHORT side, so 720p on a
+     1080x1920 phone clip gives 720x1280 (not 405x720), and min() with the
+     source size means it never upscales. */
+  if(v.res!=="orig")vf.push("scale=w='if(gt(iw,ih),-2,trunc(min(iw,"+v.res+")/2)*2)':h='if(gt(iw,ih),trunc(min(ih,"+v.res+")/2)*2,-2)'"+(v.speed==="fast"?":flags=bilinear":":flags=lanczos"));
   if(v.fps&&v.fps!=="orig")vf.push("fps="+v.fps);
-  var args=["-i",c.inp];
-  if(vf.length)args=args.concat(["-vf",vf.join(",")]);
   var abr=clamp(Math.round(num(v.audioBr,128)),48,256);
   var presetMap={fast:"ultrafast",balanced:"veryfast",best:"medium"};
   /* Quality fix 2 Jan 2027: Balanced target mode used ultrafast, which
@@ -159,55 +160,81 @@ var TOOLS=[
      in every mode; Fast stays ultrafast and is labelled as the
      quality-sacrificing option; Best keeps medium + two-pass. */
   var presetName=presetMap[v.speed]||"veryfast";
-  args=args.concat(ext==="webm"?["-c:v","libvpx","-deadline","good","-cpu-used","2"]:["-c:v","libx264","-preset",presetName,"-profile:v","high","-pix_fmt","yuv420p"]);
   var dur=c.meta.duration||0,modeNote="";
-  var pass1Args=null;
-  if(v.mode==="target"&&dur>0){
-    /* Single-pass ABR by default (Fast/Balanced): one encode instead of two,
-       so roughly half the wait. Two-pass only under Best quality. Safety
-       margin is larger for single-pass (6%) than two-pass (3%) so the output
-       still lands at or under the target. */
+  var inputBytes=(c.file&&c.file.size)||0;
+  var meta=c.meta||{};
+  /* Copy-audio guard (Batch 1): only AAC/MP3 play reliably inside MP4.
+     Vorbis/Opus/FLAC etc. copied into MP4 produced a silent-in-players
+     file with no error, so those are re-encoded to AAC and the result
+     note says so. Unknown codec (probe unavailable) also re-encodes. */
+  var copyAudio=false,audioNote="";
+  if(ext==="mp4"&&v.copyAudio&&v.mode!=="target"){
+   if(meta.acodec==="aac"||meta.acodec==="mp3")copyAudio=true;
+   else if(meta.hasAudio===false)audioNote=" Source has no audio track, so the result is video-only.";
+   else audioNote=" Original audio"+(meta.acodec?" ("+meta.acodec+")":"")+" does not play reliably inside MP4, so it was re-encoded to AAC instead of copied.";
+  }
+  var noAudio=meta.hasAudio===false;
+  function audioArgs(){
+   if(noAudio)return ["-an"];
+   return ext==="webm"?["-c:a","libvorbis","-q:a","4"]:(copyAudio?["-c:a","copy"]:aac(abr));
+  }
+  function makeBuilt(scale){
+   var args=["-i",c.inp];
+   if(vf.length)args=args.concat(["-vf",vf.join(",")]);
+   args=args.concat(ext==="webm"?["-c:v","libvpx","-deadline","good","-cpu-used","2"]:["-c:v","libx264","-preset",presetName,"-profile:v","high","-pix_fmt","yuv420p"]);
+   var pass1Args=null,targetCheck=null,note=modeNote;
+   if(v.mode==="target"){
+    if(!(dur>0))throw new Error("Could not read this video's duration, so a target size cannot be calculated. Try Quality mode (Advanced → Mode), or convert the file to MP4 first and compress that.");
+    /* Two-pass only under Best quality. Safety margin is larger for
+       single-pass and for short clips, where ABR overshoot is worst;
+       the result is also verified after encoding and re-encoded at a
+       lower bitrate if it still lands over target (runGeneric). */
     var twoPass=ext==="mp4"&&v.speed==="best";
-    var margin=twoPass?0.97:0.94;
-    var totalKbps=(num(v.targetMB,10)*1024*1024*8/dur/1000)*margin;
-    if(totalKbps<700&&abr>64)abr=64; /* tight budget: audio 64k, bits to video (measured +0.25 dB PSNR at 1 MB/12 s) */
-    var vKbps=Math.max(60,Math.round(totalKbps-abr));
+    var margin=twoPass?0.97:(dur<3?0.88:dur<8?0.92:0.94);
+    var reqBytes=num(v.targetMB,10)*1024*1024;
+    /* A target at/above the input size can only grow the file. Cap the
+       effective target just under the input and say so honestly. */
+    var effBytes=reqBytes,capped=false;
+    if(inputBytes>0&&reqBytes>=inputBytes){effBytes=Math.floor(inputBytes*0.97);capped=true;}
+    var totalKbps=(effBytes*8/dur/1000)*margin;
+    if(totalKbps<700&&abr>64)abr=64; /* tight budget: audio 64k, bits to video */
+    var vKbps=Math.max(40,Math.round((totalKbps-abr)*scale));
     args=args.concat(["-b:v",vKbps+"k","-maxrate",vKbps+"k","-bufsize",(vKbps*2)+"k"]);
-    modeNote="target "+num(v.targetMB,10)+" MB → video bitrate "+vKbps+" kbps ("+(twoPass?"two-pass":"single-pass")+", "+Math.round((1-margin)*100)+"% safety margin)";
+    note="target "+num(v.targetMB,10)+" MB"+(capped?" (capped just under the "+fmtBytes(inputBytes)+" original — a bigger target would only grow the file)":"")+" → video bitrate "+vKbps+" kbps ("+(twoPass?"two-pass":"single-pass")+", "+Math.round((1-margin)*100)+"% safety margin, size verified after encoding)";
     if(twoPass){
      pass1Args=["-i",c.inp];
      if(vf.length)pass1Args=pass1Args.concat(["-vf",vf.join(",")]);
-     /* analysis pass does not need the slow preset */
-     pass1Args=pass1Args.concat(["-c:v","libx264","-preset","veryfast","-profile:v","high","-pix_fmt","yuv420p",
+     /* Batch 1 fix: pass 1 must use the SAME preset as pass 2. veryfast
+        (weightp=1) vs medium (weightp=2) made x264 refuse every Best
+        two-pass job: "different weightp setting than first pass". */
+     pass1Args=pass1Args.concat(["-c:v","libx264","-preset",presetName,"-profile:v","high","-pix_fmt","yuv420p",
       "-b:v",vKbps+"k","-maxrate",vKbps+"k","-bufsize",(vKbps*2)+"k","-pass","1","-an","-f","null","-"]);
      args=args.concat(["-pass","2"]);
     }
-  }else if(v.mode==="custom"){
+    targetCheck={bytes:effBytes,requestedBytes:reqBytes,capped:capped,
+     rebuild:function(f){return makeBuilt(scale*f);}};
+   }else if(v.mode==="custom"){
     var b=Math.max(80,Math.round(num(v.bitrate,1500)));
     args=args.concat(["-b:v",b+"k","-maxrate",b+"k","-bufsize",(b*2)+"k"]);
-    modeNote="video bitrate "+b+" kbps";
-  }else if(ext==="webm"){
+    note="video bitrate "+b+" kbps";
+   }else if(ext==="webm"){
     var crfW=Math.round(52-(num(v.quality,68)-10)/90*32);
     args=args.concat(["-b:v","0","-crf",String(crfW)]);
-    modeNote="VP8 CRF "+crfW;
-  }else{
+    note="VP8 CRF "+crfW;
+   }else{
     var crf=Math.round(38-(num(v.quality,68)-10)/90*20);
     args=args.concat(["-crf",String(crf)]);
-    modeNote="H.264 CRF "+crf;
+    note="H.264 CRF "+crf;
+   }
+   args=args.concat(audioArgs());
+   args=args.concat(faststart(ext));
+   var out=c.base+"-compressed."+ext;
+   var built=spec(args.concat([out]),out,"Re-encoded: "+(ext==="webm"?"WebM container, VP8 video, "+(noAudio?"no audio (source had none)":"Vorbis audio"):"MP4 container, H.264 High profile video, "+(noAudio?"no audio (source had none)":copyAudio?"original audio copied untouched (lossless)":"AAC audio "+abr+" kbps"))+" · "+note+(v.res!=="orig"?" · max "+v.res+"p (short side, never upscaled)":"")+" · preset "+(v.speed||"balanced")+"."+audioNote);
+   built.pass1Args=pass1Args;
+   built.targetCheck=targetCheck;
+   return built;
   }
-  var copyAudio=ext==="mp4"&&v.copyAudio&&v.mode!=="target";
-  args=args.concat(ext==="webm"?["-c:a","libvorbis","-q:a","4"]:(copyAudio?["-c:a","copy"]:aac(abr)));
-  args=args.concat(faststart(ext));
-  var out=c.base+"-compressed."+ext;
-  var built=spec(args.concat([out]),out,"Re-encoded: "+(ext==="webm"?"WebM container, VP8 video, Vorbis audio":"MP4 container, H.264 High profile video, "+(copyAudio?"original audio copied untouched (lossless)":"AAC audio "+abr+" kbps"))+" · "+modeNote+(v.res!=="orig"?" · max "+v.res+"p":"")+" · preset "+(v.speed||"balanced")+".");
-  if(copyAudio){
-   var retryArgs=args.slice();
-   var ci=retryArgs.indexOf("copy");
-   if(ci>-1)retryArgs.splice(ci-1,2,"-c:a","aac","-b:a",abr+"k");
-   built.retry=function(){return spec(retryArgs.concat([out]),out,"Re-encoded: MP4, H.264 High profile, AAC audio "+abr+" kbps (audio copy was not compatible with MP4, so it was re-encoded).");};
-  }
-  built.pass1Args=pass1Args;
-  return built;
+  return makeBuilt(1);
  }},
 
 {id:"trim-cut-split",name:"Trim / Cut / Split",cat:"edit",icon:"trim",pop:true,hot:true,kind:"custom",handler:"trimCutSplit",label:"Process video",timeline:true,
@@ -215,9 +242,9 @@ var TOOLS=[
  keywords:"trim cut split shorten clip remove section parts",
  controls:[
   seg("mode","Mode",[["trim","Trim — keep a section"],["cut","Cut out the middle"],["split","Split into parts"]],"trim"),
-  seg("trimMethod","Trim method",[["accurate","Frame-accurate (re-encode)"],["lossless","Lossless — quality unchanged, seconds"]],"accurate","Lossless copies the streams and cuts at the nearest keyframe, so the start may shift by a second or so. Frame-accurate lands exactly where you set it."),
+  seg("trimMethod","Trim method",[["accurate","Frame-accurate (re-encode)"],["lossless","Lossless copy — quality unchanged, fast"]],"accurate","Lossless copies the streams without re-encoding: the start snaps back to the nearest keyframe (on phone footage that can be a few seconds earlier than you set), while the end stays at your end time. If copy is not possible for this codec, it re-encodes instead and tells you. Frame-accurate lands exactly where you set it."),
   numC("start","Start / remove-from (seconds)",0,"Keyboard: press [ to set from the playhead, ] for the end."),
-  numC("end","End / remove-until (seconds)",10,"In Trim mode, 0 means “to the end of the video”."),
+  numC("end","End / remove-until (seconds)",10,"Set to the video length automatically when your file loads. In Trim mode, 0 also means “to the end of the video”."),
   txtC("points","Split points (seconds, comma-separated)","","Split mode only. Example: 30, 75, 120 — or leave empty and use the part length below."),
   numC("partLen","…or length of each part (seconds)",30)
  ]},
@@ -419,17 +446,30 @@ var TOOLS=[
  desc:"Convert between MP4, MOV, WebM, AVI, MKV and GIF. Pick the format you need; the file is re-encoded in your browser with the settings shown.",
  keywords:"convert format mp4 mov webm mkv avi gif change",
  controls:[
-  {k:"format",label:"Convert to",type:"formatgrid",val:"mp4",opts:[["mp4","MP4","H.264 · plays everywhere"],["mov","MOV","QuickTime · editors"],["webm","WebM","VP8 · websites"],["avi","AVI","Legacy players"],["mkv","MKV","H.264 · flexible"],["gif","GIF","Animated image"]]},
-  sel("quality","Quality",[["high","High"],["balanced","Balanced"],["small","Smaller file"]],"balanced"),
-  seg("method","Method",[["copy","Lossless copy if possible"],["reencode","Re-encode (quality control)"]],"copy","Lossless copy only changes the container (MP4/MOV/MKV) — quality unchanged, finishes in seconds. If the codecs do not fit the new container, it re-encodes automatically.")
+  {k:"format",label:"Convert to",type:"formatgrid",val:"mp4",opts:[["mp4","MP4","H.264 · plays everywhere"],["mov","MOV","H.264 · QuickTime / editors"],["webm","WebM","VP8 · websites"],["avi","AVI","MPEG-4 · legacy players"],["mkv","MKV","H.264 · flexible"],["gif","GIF","Animated image · first 15s max"]]},
+  sel("quality","Quality",[["high","High"],["balanced","Balanced"],["small","Smaller file"]],"balanced","Re-encode quality. High = CRF 17, Balanced = CRF 19, Smaller file = CRF 23 (H.264 formats)."),
+  seg("method","Method",[["reencode","Re-encode (recommended)"],["copy","Instant remux (keeps original codecs)"]],"reencode","Re-encode converts the video itself — MP4/MOV/MKV become H.264 + AAC, which plays everywhere (an HEVC iPhone MOV becomes a normal H.264 MP4). Instant remux only changes the container in seconds and keeps the original codecs exactly, so an HEVC file stays HEVC and may still not play on some devices. Text subtitles are carried into MP4/MOV/MKV either way; the result note states what happened to them.")
  ],
  build:function(c){
-  var ext=c.vals.format;
+  var ext=c.vals.format,meta=c.meta||{};
   if(c.vals.method==="copy"&&(ext==="mp4"||ext==="mov"||ext==="mkv")){
    var out=c.base+"."+ext;
-   var built={args:["-i",c.inp,"-c","copy"].concat(faststart(ext),[out]),out:out,mime:mimeFor(out),
-    explain:"Lossless container change — video and audio streams copied untouched, quality unchanged."};
-   built.retry=function(){return convertSpec(c,ext,c.vals.quality);};
+   var args=["-i",c.inp,"-map","0:v:0","-map","0:a?","-map","0:s?","-c","copy"];
+   /* Text subtitles cannot be stream-copied into MP4/MOV (subrip has no
+      MP4 tag); convert just the subtitle stream to mov_text and keep
+      video/audio untouched. MKV copies subtitles as they are. */
+   if(meta.hasSubtitles&&(ext==="mp4"||ext==="mov"))args=args.concat(["-c:s","mov_text"]);
+   args=args.concat(faststart(ext),[out]);
+   var subNote=meta.hasSubtitles
+     ?" Subtitle track carried over"+(ext==="mkv"?" unchanged.":" as mov_text (selectable captions).")
+     :"";
+   var built={args:args,out:out,mime:mimeFor(out),
+    explain:"Instant remux — only the container changed to "+ext.toUpperCase()+"; video"+(meta.vcodec?" ("+meta.vcodec+")":"")+" and audio"+(meta.acodec?" ("+meta.acodec+")":"")+" codecs are the originals, quality unchanged."+subNote+" If a player still refuses it, use Re-encode instead."};
+   built.retry=function(){
+    var r=convertSpec(c,ext,c.vals.quality,{dropSubs:true});
+    r.explain+=" (Instant remux was not possible for this file, so it was re-encoded instead.)";
+    return r;
+   };
    return built;
   }
   return convertSpec(c,ext,c.vals.quality);
@@ -723,19 +763,19 @@ var TOOLS=[
 
 /* SEO landing pages: same working tool, unique content + preset */
 var LANDINGS=[
- {slug:"mp4-to-mov",tool:"video-converter",name:"MP4 to MOV Converter",preset:{format:"mov"},
+ {slug:"mp4-to-mov",tool:"video-converter",name:"MP4 to MOV Converter",preset:{format:"mov",method:"reencode"},
   intro:"Convert MP4 video to MOV for Final Cut Pro, Premiere Pro and other editors that prefer QuickTime files. The conversion runs in your browser — the file is never uploaded.",
-  note:"MOV here uses H.264 video and AAC audio, the combination editors open without complaint. If your editor asked for ProRes specifically, this tool does not produce ProRes — the file will still open, but it is not an intermediate codec."},
- {slug:"mov-to-mp4",tool:"video-converter",name:"MOV to MP4 Converter",preset:{format:"mp4"},
+  note:"MOV here is re-encoded to H.264 video and AAC audio by default, the combination editors open without complaint. If your editor asked for ProRes specifically, this tool does not produce ProRes — the file will still open, but it is not an intermediate codec."},
+ {slug:"mov-to-mp4",tool:"video-converter",name:"MOV to MP4 Converter",preset:{format:"mp4",method:"reencode"},
   intro:"Convert iPhone and camera MOV files to MP4 so they play everywhere, upload without errors and take up less space. Processed locally in your browser.",
   note:"iPhone MOV files are often HEVC (H.265). This tool decodes them and re-encodes to H.264 MP4, which every browser, TV and upload form accepts. Expect the MP4 to be a similar size at Balanced quality."},
- {slug:"video-to-webm",tool:"video-converter",name:"Video to WebM Converter",preset:{format:"webm"},
+ {slug:"video-to-webm",tool:"video-converter",name:"Video to WebM Converter",preset:{format:"webm",method:"reencode"},
   intro:"Convert video to WebM for fast-loading websites and HTML5 players. VP8 video with Vorbis audio, encoded entirely in your browser.",
   note:"WebM usually lands smaller than MP4 at the same visual quality, which is why it suits web embeds. Safari support arrived later than Chrome/Firefox — keep an MP4 fallback for older Apple devices."},
- {slug:"mkv-to-mp4",tool:"video-converter",name:"MKV to MP4 Converter",preset:{format:"mp4"},
+ {slug:"mkv-to-mp4",tool:"video-converter",name:"MKV to MP4 Converter",preset:{format:"mp4",method:"reencode"},
   intro:"Convert MKV files to MP4 for phones, TVs, editors and upload forms that refuse Matroska. Runs in your browser; nothing is uploaded.",
-  note:"Only the first video and audio tracks are carried over. If your MKV has several audio languages or embedded subtitles, extract subtitles first with the Subtitle Extractor, then convert."},
- {slug:"avi-to-mp4",tool:"video-converter",name:"AVI to MP4 Converter",preset:{format:"mp4"},
+  note:"The first video and audio tracks are re-encoded to H.264 + AAC. Embedded text subtitles are carried over as selectable mov_text captions; picture-based subtitles (PGS) cannot go into MP4 and are dropped — the result note says which happened. Extra audio languages are not carried over."},
+ {slug:"avi-to-mp4",tool:"video-converter",name:"AVI to MP4 Converter",preset:{format:"mp4",method:"reencode"},
   intro:"Convert old AVI recordings to modern MP4 that plays on phones, browsers and current TVs. The whole conversion happens on your device.",
   note:"AVI is a container from another era; the video inside is re-encoded to H.264. Very old codecs (some DivX/Xvid variants) occasionally fail to decode — if that happens, the error message will say so plainly."},
  {slug:"video-to-mp3",tool:"video-to-audio",name:"Video to MP3 Converter",preset:{format:"mp3"},
@@ -762,27 +802,67 @@ var COMING_SOON=[
  {name:"AI Video Transcription",desc:"Speech to a written transcript. Needs a speech-recognition model.",alts:["video-to-audio"]}
 ];
 
-function convertSpec(c,ext,quality){
+function convertSpec(c,ext,quality,opts){
+ opts=opts||{};
  var crf={high:17,balanced:19,small:23}[quality]||19;
- var out=c.base+"."+ext,args=["-i",c.inp];
- if(ext==="mp4"||ext==="mov"||ext==="mkv")
-   return spec(args.concat(x264(crf),aac(),faststart(ext),[out]),out,
-     "Re-encoded: "+ext.toUpperCase()+" container, H.264 video (CRF "+crf+"), AAC audio 160 kbps.");
- if(ext==="avi")
-   return spec(args.concat(x264(crf),["-c:a","libmp3lame","-b:a","160k",out]),out,
-     "Re-encoded: AVI container, H.264 video (CRF "+crf+"), MP3 audio 160 kbps.");
+ var meta=c.meta||{},out=c.base+"."+ext;
+ var hasSubs=!!meta.hasSubtitles&&!opts.dropSubs;
+ var subDropped=!!meta.hasSubtitles&&opts.dropSubs;
+ function withRetry(built){
+  /* If carrying subtitles is what breaks the encode (e.g. picture-based
+     PGS subs cannot become mov_text), retry once without them and say
+     so plainly instead of failing the whole conversion. */
+  if(hasSubs)built.retry=function(){
+   var r=convertSpec(c,ext,quality,{dropSubs:true});
+   r.explain+=" Subtitles could not be carried into "+ext.toUpperCase()+" (picture-based or unsupported subtitle format), so they were dropped.";
+   return r;
+  };
+  return built;
+ }
+ if(ext==="mp4"||ext==="mov"||ext==="mkv"){
+  var args=["-i",c.inp,"-map","0:v:0","-map","0:a?"];
+  if(hasSubs)args=args.concat(["-map","0:s?"]);
+  args=args.concat(x264(crf),aac());
+  if(hasSubs)args=args.concat(["-c:s",ext==="mkv"?"copy":"mov_text"]);
+  args=args.concat(faststart(ext),[out]);
+  return withRetry(spec(args,out,
+   "Re-encoded: "+ext.toUpperCase()+" container, H.264 video (CRF "+crf+", veryfast), AAC audio 160 kbps."+
+   (hasSubs?" Subtitle track carried over"+(ext==="mkv"?" unchanged.":" as mov_text (selectable captions).")
+     :subDropped?" Subtitles were dropped (see note).":"")+
+   (meta.hasAudio===false?" Source had no audio track, so the result is video-only.":"")));
+ }
+ if(ext==="avi"){
+  /* MPEG-4 Part 2 + MP3 is what legacy AVI players actually expect;
+     H.264-in-AVI (the old behaviour) is refused by many of them. */
+  var q={high:3,balanced:5,small:8}[quality]||5;
+  return spec(["-i",c.inp,"-map","0:v:0","-map","0:a?","-c:v","mpeg4","-q:v",String(q),"-pix_fmt","yuv420p","-c:a","libmp3lame","-b:a","160k",out],out,
+   "Re-encoded: AVI container, MPEG-4 video (quality "+q+"), MP3 audio 160 kbps — the combination legacy AVI players accept."+
+   (meta.hasSubtitles?" Subtitles were dropped: AVI has no usable subtitle track here.":""));
+ }
  if(ext==="webm"){
-   var br={high:1600,balanced:1100,small:600}[quality]||1100;
-   var mh=(c.meta&&c.meta.height)||720; /* fixed bitrate starved 1080p/4K */
-   br=Math.round(br*clamp(Math.pow(mh/720,1.6),0.45,4));
-   return spec(args.concat(["-c:v","libvpx","-b:v",br+"k","-deadline","good","-cpu-used","2","-c:a","libvorbis","-q:a","5",out]),out,
-     "Re-encoded: WebM container, VP8 video at "+br+" kbps, Vorbis audio.");
+  var base={high:1600,balanced:1100,small:600}[quality]||1100;
+  /* Resolution-aware bitrate from pixel count (portrait included), so
+     1080p/4K are not starved and small clips are not bloated. */
+  var px=(meta.width&&meta.height)?meta.width*meta.height:1280*720;
+  var br=Math.round(base*Math.pow(clamp(px/921600,0.2,6),0.8));
+  var wargs=["-i",c.inp,"-map","0:v:0","-map","0:a?","-c:v","libvpx","-b:v",br+"k","-deadline","good","-cpu-used","2"];
+  wargs=wargs.concat(meta.hasAudio===false?["-an"]:["-c:a","libvorbis","-q:a","5"]);
+  wargs.push(out);
+  return spec(wargs,out,
+   "Re-encoded: WebM container, VP8 video at "+br+" kbps (scaled to "+(meta.width?meta.width+"×"+meta.height:"the source resolution")+"), "+(meta.hasAudio===false?"no audio (source had none)":"Vorbis audio")+"."+
+   (meta.hasSubtitles?" Subtitles were dropped: WebM subtitle support is poor in players.":""));
  }
  if(ext==="gif"){
-   var fc="fps=12,scale=min(640\\,iw):-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=sierra2_4a";
-   return spec(args.concat(["-filter_complex",fc,out]),out,"GIF with a custom colour palette. The whole video is converted — for a short section, use Video to GIF instead.");
+  var dur=meta.duration||0,cap=15;
+  var fc="fps=12,scale=min(640\\,iw):-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=sierra2_4a";
+  var gargs=["-i",c.inp];
+  if(dur>cap)gargs=gargs.concat(["-t",String(cap)]);
+  gargs=gargs.concat(["-filter_complex",fc,out]);
+  return spec(gargs,out,"GIF with a custom colour palette, 12 fps, max 640px wide. "+
+   (dur>cap?"Your video is "+fmtTime(dur)+" long, so only the first "+cap+" seconds were converted — GIFs of long clips become enormous. Use Video to GIF to pick a specific section."
+     :"The whole video is converted — for a short section, use Video to GIF instead. GIFs grow fast: anything over ~8 seconds is usually better as MP4/WebM."));
  }
- return spec(args.concat(x264(crf),aac(),[out]),out,"Re-encoded: H.264 video, AAC audio.");
+ return spec(["-i",c.inp].concat(x264(crf),aac(),[out]),out,"Re-encoded: H.264 video, AAC audio.");
 }
 function audioSpec(c,ext,quality){
  var out=c.base+"."+ext;
@@ -843,7 +923,7 @@ function toolFeatures(t){
 function goodToKnow(t,landing){
  if(landing&&landing.note)return landing.note;
  if(t.id==="video-compressor")return "Compression re-encodes the video, so the result is a new file — your original is untouched. For messaging apps, 720p with Medium compression is usually the sweet spot; for a hard limit, use a preset or Target file size and enter a size just under the cap.";
- if(t.id==="trim-cut-split")return "Trim and Cut re-encode for frame accuracy, so the cut lands exactly where you set it. Split parts are keyframe-aligned and download as one ZIP.";
+ if(t.id==="trim-cut-split")return "Frame-accurate trim and cut re-encode, so cuts land exactly where you set them. Lossless trim copies the streams (fast, quality unchanged) but the start snaps back to the nearest keyframe; if copy is not possible for the codec it re-encodes and tells you. Split parts are encoded one by one with exact boundaries and download as one ZIP.";
  if(t.id==="merge-videos")return "Clips are re-encoded to a common size and frame rate, so phone footage and screen recordings can be joined in one pass. Use the arrow buttons to reorder before merging.";
  if(t.id==="reverse-video")return "Reversing holds every frame in memory, so it is limited to clips under about 90 seconds. Trim first if your video is long.";
  if(t.id==="video-to-gif")return "GIF is an old format with a 256-colour limit. This tool builds a custom palette from your clip, which keeps colours faithful. For anything over ~8 seconds, MP4 or WebM will look better and weigh less.";
@@ -855,7 +935,83 @@ function goodToKnow(t,landing){
 }
 
 /* ===== FFmpeg.wasm engine ===== */
-var FF={instance:null,loading:null,progressCb:null,logLines:[],cancelled:false};
+var FF={instance:null,loading:null,progressCb:null,logLines:[],cancelled:false,gen:0,lastLog:[]};
+var ALL_BLOB_URLS=[];
+function trackBlobUrl(u){ALL_BLOB_URLS.push(u);return u;}
+function revokeBlobUrls(list){
+ (list||[]).forEach(function(u){
+  try{URL.revokeObjectURL(u);}catch(e){}
+  var i=ALL_BLOB_URLS.indexOf(u);if(i>-1)ALL_BLOB_URLS.splice(i,1);
+ });
+ if(list)list.length=0;
+}
+function revokeAllBlobUrls(){revokeBlobUrls(ALL_BLOB_URLS.slice());ALL_BLOB_URLS.length=0;}
+var JOB_RUNNING=false;
+if(typeof window!=="undefined")window.addEventListener("beforeunload",function(e){
+ if(JOB_RUNNING){e.preventDefault();e.returnValue="A video job is still processing in this tab. Leaving now will lose it.";}
+});
+function techLogHtml(log){
+ if(!log||!log.length)return "";
+ var tail=log.slice(-60).join("\n");
+ if(tail.length>8000)tail=tail.slice(-8000);
+ return '<details class="tech-log"><summary>Show technical log</summary><pre>'+esc(tail)+'</pre></details>';
+}
+function cancelledError(){
+ var e=new Error("Job cancelled. Nothing was uploaded, so there is nothing to clean up — your original file is untouched.");
+ e.cancelled=true;return e;
+}
+function killEngine(){
+ /* Drop a dead/crashed worker so the NEXT job loads a fresh core
+    instead of failing forever until a page reload (audit E2). */
+ if(FF.instance){try{FF.instance.terminate();}catch(e){}}
+ FF.instance=null;FF.loading=null;FF.progressCb=null;fontReady=null;
+}
+function plainFailMessage(log,fallback){
+ var text=(log||[]).join("\n");
+ if(/Invalid data found|moov atom not found|End of file|Header missing/i.test(text))
+  return "This file looks damaged or is not really the format its name claims, so the engine could not read it. Try the original file, or convert it to MP4 (H.264) with another tool first.";
+ if(/Could not find tag for codec|codec not currently supported in container/i.test(text))
+  return "That codec cannot go into the chosen container. Try Re-encode / frame-accurate mode instead of a lossless copy, or pick MP4 as the output.";
+ if(/matches no streams|Stream specifier.*no streams|does not contain any stream/i.test(text))
+  return "A track this tool needs (usually audio) is missing from this file. If the video has no sound, choose the no-audio option where offered, or add an audio track first.";
+ if(/out of memory|Cannot enlarge memory|memory access out of bounds|Aborted/i.test(text))
+  return "The browser ran out of memory for this job. Trim the video into smaller parts, lower the resolution, or close other tabs and try again.";
+ if(/Unknown encoder|Encoder .* not found/i.test(text))
+  return "The browser engine does not include the encoder this setting needs. Try MP4 (H.264) output instead.";
+ return fallback||"Processing failed. The file may use a codec the browser engine cannot decode, or the settings do not fit this file. Try MP4 (H.264) input, or different settings.";
+}
+function targetRetryFactor(size,target){
+ /* Proportional bitrate cut for an over-target result, with a little
+    extra margin so the retry lands under, not exactly on, the target. */
+ if(!(size>0)||!(target>0)||size<=target)return 1;
+ return clamp((target/size)*0.97,0.3,0.98);
+}
+function parseProbeLog(log){
+ /* Parse `ffmpeg -i file` log output into stream facts. Pure function,
+    unit-tested in Node against real ffmpeg logs. */
+ var text=(log||[]).join("\n"),meta={hasAudio:false,hasSubtitles:false,subtitleCodecs:[]};
+ var dm=text.match(/Duration:\s*(\d+):(\d+):([\d.]+)/);
+ if(dm)meta.duration=(+dm[1])*3600+(+dm[2])*60+parseFloat(dm[3]);
+ var lines=text.split("\n");
+ for(var i=0;i<lines.length;i++){
+  var line=lines[i];
+  var vm=line.match(/Stream #\d+:\d+(?:\[[^\]]*\]|\([^)]*\))*: Video: ([a-z0-9_]+)/i);
+  if(vm&&!/attached pic/i.test(line)&&!meta.vcodec){
+   meta.vcodec=vm[1].toLowerCase();
+   var dim=line.match(/, (\d{2,5})x(\d{2,5})(?:[ ,\[])/);
+   if(dim){meta.width=+dim[1];meta.height=+dim[2];}
+   var fps=line.match(/([\d.]+) fps/);
+   if(fps)meta.fps=parseFloat(fps[1]);
+  }
+  var am=line.match(/Stream #\d+:\d+(?:\[[^\]]*\]|\([^)]*\))*: Audio: ([a-z0-9_]+)/i);
+  if(am&&!meta.acodec){meta.acodec=am[1].toLowerCase();meta.hasAudio=true;}
+  var sm=line.match(/Stream #\d+:\d+(?:\[[^\]]*\]|\([^)]*\))*: Subtitle: ([a-z0-9_]+)/i);
+  if(sm){meta.hasSubtitles=true;meta.subtitleCodecs.push(sm[1].toLowerCase());}
+  var rm=line.match(/rotation of (-?[\d.]+) degrees/i)||line.match(/rotate\s*:\s*(-?\d+)/i);
+  if(rm&&meta.rotation==null)meta.rotation=Math.round(parseFloat(rm[1]));
+ }
+ return meta;
+}
 function ffmpegAvailable(){return typeof FFmpegWASM!=="undefined"&&typeof FFmpegUtil!=="undefined";}
 var scriptCache={};
 function loadScript(src){
@@ -876,9 +1032,11 @@ async function ensureEngineScripts(){
 function loadFFmpeg(onStatus){
  if(FF.instance)return Promise.resolve(FF.instance);
  if(FF.loading)return FF.loading;
- FF.loading=(async function(){
+ var gen=FF.gen;
+ var promise=(async function(){
   if(onStatus)onStatus("Loading engine (first time only, ~31 MB)…");
   await ensureEngineScripts();
+  if(gen!==FF.gen||FF.cancelled)throw cancelledError();
   var toBlobURL=FFmpegUtil.toBlobURL;
   var base="https://unpkg.com/@ffmpeg";
   var ff=new FFmpegWASM.FFmpeg();
@@ -895,18 +1053,25 @@ function loadFFmpeg(onStatus){
     wasmURL:await toBlobURL(base+"/"+corePkg+"/dist/esm/ffmpeg-core.wasm","application/wasm")
   };
   if(mt)cfg.workerURL=await toBlobURL(base+"/"+corePkg+"/dist/esm/ffmpeg-core.worker.js","text/javascript");
+  if(gen!==FF.gen||FF.cancelled)throw cancelledError();
   await ff.load(cfg);
+  /* Cancel clicked while the engine was loading (audit E3): the cancel
+     must win. Terminate the just-loaded core and report cancelled
+     instead of running the job the user already cancelled. */
+  if(gen!==FF.gen||FF.cancelled){try{ff.terminate();}catch(e){}throw cancelledError();}
   FF.instance=ff;
-  var note=$("#engineNote");if(note)note.textContent=mt?"multi-threaded core":"single-threaded core";
+  var note=(typeof document!=="undefined")?$("#engineNote"):null;
+  if(note)note.textContent=mt?"multi-threaded core":"single-threaded core";
   return ff;
  })();
- FF.loading.catch(function(){FF.loading=null;});
- return FF.loading;
+ FF.loading=promise;
+ promise.catch(function(){if(FF.loading===promise)FF.loading=null;});
+ return promise;
 }
 function cancelFFmpeg(){
  FF.cancelled=true;
- if(FF.instance){try{FF.instance.terminate();}catch(e){}}
- FF.instance=null;FF.loading=null;FF.progressCb=null;fontReady=null;
+ FF.gen++; /* invalidates any in-flight load/write of the current job */
+ killEngine();
 }
 var FONT_URL="https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf";
 var fontReady=null;
@@ -919,76 +1084,187 @@ function ensureFont(ff){
  return fontReady;
 }
 function inputName(file,i){return "input"+(i||0)+"."+extOf(file.name);}
+function internalOutName(name){
+ /* Internal MEMFS name, always out_-prefixed so an output can never
+    collide with (and truncate) its own input, e.g. converting a file
+    literally named input0.mp4 to MP4. The user-facing download name
+    stays exactly as the tool built it. */
+ return "out_"+String(name).replace(/[^\w.\- ]+/g,"_");
+}
 async function runFFmpeg(job){
- FF.cancelled=false;
+ var gen=FF.gen;
  var ff=await loadFFmpeg(job.onStatus);
+ if(gen!==FF.gen||FF.cancelled)throw cancelledError();
  if(job.needsFont){
   if(job.onStatus)job.onStatus("Loading caption font…");
-  try{await ensureFont(ff);}catch(e){throw new Error("Could not load the caption font. Check your connection and try again.");}
+  try{await ensureFont(ff);}catch(e){
+   if(gen!==FF.gen||FF.cancelled)throw cancelledError();
+   throw new Error("Could not load the caption font. Check your connection and try again.");
+  }
  }
- var written=[];
+ /* Map declared outputs to safe internal names; rewrite only the LAST
+    occurrence in args (the output position), never an input name. */
+ var outMap=(job.outputs||[]).map(function(name){
+  return {user:name,internal:internalOutName(name)};
+ });
+ var args=job.args.slice();
+ outMap.forEach(function(m){
+  for(var i=args.length-1;i>=0;i--){if(args[i]===m.user){args[i]=m.internal;break;}}
+ });
+ if(args[0]!=="-y")args=["-y"].concat(args); /* never hit an overwrite prompt (audit E1) */
+ var written=job.inputs.map(function(inp){return inp.name;})
+  .concat(outMap.map(function(m){return m.internal;}))
+  .concat(job.cleanupNames||[]);
  try{
   for(var i=0;i<job.inputs.length;i++){
    var inp=job.inputs[i];
    var data=inp.data?inp.data:new Uint8Array(await inp.file.arrayBuffer());
+   if(gen!==FF.gen||FF.cancelled)throw cancelledError();
    await ff.writeFile(inp.name,data);
-   written.push(inp.name);
   }
-  FF.logLines=[];FF.progressCb=job.onProgress||null;FF.cancelled=false;
+  /* Clear stale outputs/pattern parts/pass logs from any earlier failed
+     job before encoding, so results can never include leftovers. */
+  var preClean=outMap.map(function(m){return m.internal;}).concat(job.preClean||[]);
+  for(var p=0;p<preClean.length;p++){try{await ff.deleteFile(preClean[p]);}catch(e){}}
+  if(job.pattern){
+   try{
+    var stale=await ff.listDir(".");
+    for(var q=0;q<stale.length;q++)
+     if(!stale[q].isDir&&job.pattern.test(stale[q].name)){try{await ff.deleteFile(stale[q].name);}catch(e){}}
+   }catch(e){}
+  }
+  if(gen!==FF.gen||FF.cancelled)throw cancelledError();
+  FF.logLines=[];FF.progressCb=job.onProgress||null;
   if(job.onStatus)job.onStatus("Processing in your browser…");
-  var code=await ff.exec(job.args);
+  var code;
+  try{
+   code=await ff.exec(args);
+  }catch(execErr){
+   FF.progressCb=null;
+   if(gen!==FF.gen||FF.cancelled)throw cancelledError();
+   /* Worker died mid-job (OOM/crash): drop it so the next job reloads a
+      fresh engine without a page refresh (audit E2). */
+   var crashLog=FF.logLines.slice();FF.lastLog=crashLog;
+   killEngine();
+   var ce=new Error("The video engine stopped unexpectedly — usually the browser ran out of memory on a large or long file. Press Process again and it will reload fresh; if it keeps happening, trim the video into smaller parts or lower the resolution.");
+   ce.log=crashLog;ce.engineCrash=true;throw ce;
+  }
   FF.progressCb=null;
-  var log=FF.logLines.slice();
+  var log=FF.logLines.slice();FF.lastLog=log;
+  if(gen!==FF.gen||FF.cancelled)throw cancelledError();
   if(code!==0){
-   var err=new Error(job.failMessage||"Processing failed. The file may use a codec the browser engine cannot decode, or the settings do not fit this file. Try MP4 (H.264) input, or different settings.");
+   var err=new Error(plainFailMessage(log,job.failMessage));
    err.code=code;err.log=log;throw err;
   }
-  var results=[];
+  var results=[],droppedEmpty=0;
   if(job.pattern){
    var entries=await ff.listDir(".");
    var names=entries.filter(function(e){return !e.isDir&&job.pattern.test(e.name);}).map(function(e){return e.name;}).sort();
    for(var j=0;j<names.length;j++){
-    var d=await ff.readFile(names[j]);
-    results.push({name:names[j],blob:new Blob([d],{type:mimeFor(names[j])})});
     written.push(names[j]);
+    var d=await ff.readFile(names[j]);
+    if(!d||d.length===0){droppedEmpty++;continue;} /* never ship an empty part */
+    results.push({name:names[j],blob:new Blob([d],{type:mimeFor(names[j])})});
    }
-   if(!results.length)throw new Error(job.failMessage||"Processing finished but produced no output files. Try different settings.");
+   if(!results.length){
+    var pe=new Error(job.failMessage||"Processing finished but produced no usable output files. Try different settings.");
+    pe.log=log;pe.emptyOutput=true;throw pe;
+   }
   }else{
-   for(var k=0;k<job.outputs.length;k++){
-    var d2=await ff.readFile(job.outputs[k]);
-    results.push({name:job.outputs[k],blob:new Blob([d2],{type:mimeFor(job.outputs[k])})});
-    written.push(job.outputs[k]);
+   for(var k=0;k<outMap.length;k++){
+    var d2;
+    try{d2=await ff.readFile(outMap[k].internal);}
+    catch(readErr){
+     var re=new Error("Processing finished but produced no output file. The settings may not fit this video — try different settings.");
+     re.log=log;re.emptyOutput=true;throw re;
+    }
+    if(!d2||d2.length===0){
+     var ee=new Error("Processing finished but the output file was empty, so it was not offered as a download. Try different settings.");
+     ee.log=log;ee.emptyOutput=true;throw ee;
+    }
+    results.push({name:outMap[k].user,blob:new Blob([d2],{type:mimeFor(outMap[k].user)})});
    }
   }
-  return {files:results,log:log,explain:job.explain};
+  return {files:results,log:log,explain:job.explain,droppedEmpty:droppedEmpty};
  }catch(e){
-  if(FF.cancelled){var ce=new Error("Job cancelled. Nothing was uploaded, so there is nothing to clean up — your original file is untouched.");ce.cancelled=true;throw ce;}
+  if(e&&e.cancelled)throw e;
+  if(gen!==FF.gen||FF.cancelled)throw cancelledError();
   throw e;
  }finally{
   FF.progressCb=null;
-  if(FF.instance)for(var m=0;m<written.length;m++){try{await ff.deleteFile(written[m]);}catch(e){}}
+  /* Delete declared inputs AND outputs regardless of success, so a
+     failed job never leaves a partial file behind for the next job. */
+  if(FF.instance===ff){
+   var seen={};
+   for(var m=0;m<written.length;m++){
+    if(seen[written[m]])continue;seen[written[m]]=1;
+    try{await ff.deleteFile(written[m]);}catch(e){}
+   }
+   if(job.pattern){
+    try{
+     var left=await ff.listDir(".");
+     for(var n=0;n<left.length;n++)
+      if(!left[n].isDir&&job.pattern.test(left[n].name)){try{await ff.deleteFile(left[n].name);}catch(e){}}
+    }catch(e){}
+   }
+  }
  }
 }
 async function runFFmpegLog(job){
- FF.cancelled=false;
+ var gen=FF.gen;
  var ff=await loadFFmpeg(job.onStatus);
- var written=[];
+ if(gen!==FF.gen||FF.cancelled)throw cancelledError();
+ var written=job.inputs.map(function(inp){return inp.name;});
+ var args=job.args.slice();
+ if(args[0]!=="-y")args=["-y"].concat(args);
  try{
   for(var i=0;i<job.inputs.length;i++){
    var inp=job.inputs[i];
-   await ff.writeFile(inp.name,inp.data?inp.data:new Uint8Array(await inp.file.arrayBuffer()));
-   written.push(inp.name);
+   var data=inp.data?inp.data:new Uint8Array(await inp.file.arrayBuffer());
+   if(gen!==FF.gen||FF.cancelled)throw cancelledError();
+   await ff.writeFile(inp.name,data);
   }
-  FF.logLines=[];FF.progressCb=job.onProgress||null;FF.cancelled=false;
-  var code=await ff.exec(job.args);
+  if(gen!==FF.gen||FF.cancelled)throw cancelledError();
+  FF.logLines=[];FF.progressCb=job.onProgress||null;
+  var code;
+  try{code=await ff.exec(args);}
+  catch(execErr){
+   FF.progressCb=null;
+   if(gen!==FF.gen||FF.cancelled)throw cancelledError();
+   var crashLog=FF.logLines.slice();FF.lastLog=crashLog;
+   killEngine();
+   var ce=new Error("The video engine stopped unexpectedly — usually the browser ran out of memory. Press Process again and it will reload fresh.");
+   ce.log=crashLog;ce.engineCrash=true;throw ce;
+  }
   FF.progressCb=null;
-  return {code:code,log:FF.logLines.slice()};
+  var log=FF.logLines.slice();FF.lastLog=log;
+  return {code:code,log:log};
  }catch(e){
-  if(FF.cancelled){var ce=new Error("Job cancelled.");ce.cancelled=true;throw ce;}
+  if(e&&e.cancelled)throw e;
+  if(gen!==FF.gen||FF.cancelled)throw cancelledError();
   throw e;
  }finally{
   FF.progressCb=null;
-  if(FF.instance)for(var m=0;m<written.length;m++){try{await ff.deleteFile(written[m]);}catch(e){}}
+  if(FF.instance===ff)for(var m=0;m<written.length;m++){try{await ff.deleteFile(written[m]);}catch(e){}}
+ }
+}
+async function probeFile(file,ui){
+ /* Stream facts from the engine itself (duration/dims/fps/codecs/
+    audio/subtitles/rotation), so tools still work when the browser
+    player cannot preview the format. Failure is non-fatal: callers
+    fall back to preview metadata and the main job reports any real
+    problem plainly. */
+ try{
+  var inp=inputName(file,0);
+  var res=await runFFmpegLog({inputs:[{name:inp,file:file}],
+   onProgress:ui?ui.onProgress:null,onStatus:ui?ui.onStatus:null,
+   args:["-i",inp]});
+  var meta=parseProbeLog(res.log);
+  meta.probed=true;
+  return meta;
+ }catch(e){
+  if(e&&e.cancelled)throw e;
+  return null;
  }
 }
 async function zipBlobs(files,zipName){
@@ -1066,84 +1342,133 @@ var HANDLERS={
 trimCutSplit:async function(ctx,ui){
  var v=ctx.vals,inp=inputName(ctx.files[0],0),dur=ctx.meta.duration||0;
  var inputs=[{name:inp,file:ctx.files[0]}];
+ var noAudio=ctx.meta.hasAudio===false;
+ function audioTail(){return noAudio?["-an"]:aac();}
  if(v.mode==="trim"){
   var start=Math.max(0,num(v.start,0)),end=num(v.end,0);
-  if(dur&&start>=dur)throw new Error("The start time is past the end of the video ("+fmtTime(dur)+"). Pick an earlier start.");
+  if(dur&&start>=dur)throw new Error("The start time ("+fmtTime(start)+") is past the end of the video ("+fmtTime(dur)+"). Pick an earlier start.");
+  if(end<=0)end=dur||0; /* 0 = to the end */
+  if(dur&&end>dur)end=dur; /* clamp end to the real duration */
   if(end>0&&end<=start)throw new Error("The end time must be after the start time.");
   var out=ctx.base+"-trimmed.mp4";
+  function accurate(note){
+   var args=["-ss",String(start),"-i",inp];
+   if(end>0)args=args.concat(["-t",String(end-start)]);
+   return runFFmpeg({inputs:inputs,outputs:[out],onProgress:ui.onProgress,onStatus:ui.onStatus,
+    explain:"Re-encoded: MP4, H.264 CRF 20, "+(noAudio?"no audio (source had none)":"AAC audio")+". Frame-accurate trim from "+fmtTime(start)+(end>0?" to "+fmtTime(end):" to the end")+"."+(note?" "+note:""),
+    args:args.concat(x264(20),audioTail(),faststart("mp4"),[out])});
+  }
   if(v.trimMethod==="lossless"){
    var largs=["-ss",String(start),"-i",inp];
    if(end>0)largs=largs.concat(["-t",String(end-start)]);
-   return runFFmpeg({inputs:inputs,outputs:[out],onProgress:ui.onProgress,onStatus:ui.onStatus,
-    explain:"Lossless stream copy — quality unchanged, no re-encoding. Cut points snap to the nearest keyframe.",
-    args:largs.concat(["-c","copy","-avoid_negative_ts","make_zero"],faststart("mp4"),[out])});
+   try{
+    var lres=await runFFmpeg({inputs:inputs,outputs:[out],onProgress:ui.onProgress,onStatus:ui.onStatus,
+     explain:"Lossless stream copy — quality unchanged, no re-encoding. The start snaps back to the nearest keyframe, so the clip may begin a little earlier than "+fmtTime(start)+"; the end stays at "+(end>0?fmtTime(end):"the end of the video")+".",
+     args:largs.concat(["-c","copy","-avoid_negative_ts","make_zero"],faststart("mp4"),[out])});
+    return lres;
+   }catch(e){
+    if(e.cancelled)throw e;
+    /* e.g. VP8/VP9 from WebM cannot be copied into MP4. Fall back to a
+       frame-accurate re-encode and say so, instead of failing. */
+    ui.onStatus("Lossless copy is not possible for this codec — re-encoding frame-accurately instead…");
+    var fres=await accurate("Lossless copy was not possible for this file's codec, so it was re-encoded frame-accurately instead — quality is visually the same at CRF 20.");
+    fres.note="Lossless copy was not possible for this codec, so the trim was re-encoded frame-accurately instead.";
+    return fres;
+   }
   }
-  var args=["-ss",String(start),"-i",inp];
-  if(end>0)args=args.concat(["-t",String(end-start)]);
-  var res=await runFFmpeg({inputs:inputs,outputs:[out],onProgress:ui.onProgress,onStatus:ui.onStatus,
-   explain:"Re-encoded: MP4, H.264 CRF 20, AAC audio. Frame-accurate trim from "+fmtTime(start)+(end>0?" to "+fmtTime(end):" to the end")+".",
-   args:args.concat(x264(20),aac(),faststart("mp4"),[out])});
-  return res;
+  return accurate("");
  }
  if(v.mode==="cut"){
   var from=Math.max(0,num(v.start,0)),to=num(v.end,0);
+  if(to<=0&&dur)to=dur;
+  if(dur&&to>dur)to=dur;
   if(to<=from)throw new Error("“Remove until” (end) must be later than “Remove from” (start).");
   if(dur&&from>=dur)throw new Error("That section starts after the video ends ("+fmtTime(dur)+").");
+  if(from===0&&dur&&to>=dur)throw new Error("That would remove the whole video. Set “Remove until” before "+fmtTime(dur)+".");
+  var outC=ctx.base+"-cut.mp4";
+  function cutVideoOnly(note){
+   var fcv=from===0?"[0:v]trim="+to+",setpts=PTS-STARTPTS[v]"
+    :"[0:v]trim=0:"+from+",setpts=PTS-STARTPTS[v0];[0:v]trim="+to+",setpts=PTS-STARTPTS[v1];[v0][v1]concat=n=2:v=1:a=0[v]";
+   return runFFmpeg({inputs:inputs,outputs:[outC],onProgress:ui.onProgress,onStatus:ui.onStatus,
+    explain:"Re-encoded: MP4, H.264 CRF 20, no audio (source had no sound track). Removed "+fmtTime(from)+"–"+fmtTime(to)+" and joined the rest with reset timestamps."+(note?" "+note:""),
+    args:["-i",inp,"-filter_complex",fcv,"-map","[v]","-an"].concat(x264(20),faststart("mp4"),[outC])});
+  }
+  if(noAudio){
+   var nv=await cutVideoOnly("");
+   nv.note="Cut without audio because the source video has no sound track.";
+   return nv;
+  }
   var fc;
   if(from===0)fc="[0:v]trim="+to+",setpts=PTS-STARTPTS[v];[0:a]atrim="+to+",asetpts=PTS-STARTPTS[a]";
   else fc="[0:v]trim=0:"+from+",setpts=PTS-STARTPTS[v0];[0:a]atrim=0:"+from+",asetpts=PTS-STARTPTS[a0];"+
    "[0:v]trim="+to+",setpts=PTS-STARTPTS[v1];[0:a]atrim="+to+",asetpts=PTS-STARTPTS[a1];"+
    "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]";
-  var outC=ctx.base+"-cut.mp4";
   try{
    return await runFFmpeg({inputs:inputs,outputs:[outC],onProgress:ui.onProgress,onStatus:ui.onStatus,
-    explain:"Re-encoded: MP4, H.264 CRF 20, AAC audio. Removed "+fmtTime(from)+"–"+fmtTime(to)+" and joined the rest.",
+    explain:"Re-encoded: MP4, H.264 CRF 20, AAC audio. Removed "+fmtTime(from)+"–"+fmtTime(to)+" and joined the rest with reset timestamps.",
     args:["-i",inp,"-filter_complex",fc,"-map","[v]","-map","[a]"].concat(x264(20),aac(),faststart("mp4"),[outC])});
   }catch(e){
    if(e.cancelled||!isNoAudioError(e))throw e;
    ui.onStatus("This video has no audio track — cutting video only…");
-   var fcv=from===0?"[0:v]trim="+to+",setpts=PTS-STARTPTS[v]"
-    :"[0:v]trim=0:"+from+",setpts=PTS-STARTPTS[v0];[0:v]trim="+to+",setpts=PTS-STARTPTS[v1];[v0][v1]concat=n=2:v=1:a=0[v]";
-   var resC=await runFFmpeg({inputs:inputs,outputs:[outC],onProgress:ui.onProgress,onStatus:ui.onStatus,
-    explain:"Re-encoded: MP4, H.264 CRF 20, no audio (source had no sound track). Removed "+fmtTime(from)+"–"+fmtTime(to)+".",
-    args:["-i",inp,"-filter_complex",fcv,"-map","[v]","-an"].concat(x264(20),faststart("mp4"),[outC])});
+   var resC=await cutVideoOnly("");
    resC.note="Cut without audio because the source video has no sound track.";
    return resC;
   }
  }
- /* split */
- var points=String(v.points||"").split(/[,\s]+/).map(parseFloat).filter(function(n){return isFinite(n)&&n>0;}).sort(function(a,b){return a-b;});
- if(points.length){
-  if(!dur)throw new Error("Could not read the video duration. Wait for the preview to load, then try again.");
-  var bounds=[0].concat(points.filter(function(p){return p<dur;})).concat([dur]);
-  var chains=[],maps=[];
-  for(var i=0;i<bounds.length-1;i++){
-   chains.push("[0:v]trim="+bounds[i]+":"+bounds[i+1]+",setpts=PTS-STARTPTS[v"+i+"]");
-   chains.push("[0:a]atrim="+bounds[i]+":"+bounds[i+1]+",asetpts=PTS-STARTPTS[a"+i+"]");
-   maps.push("[v"+i+"][a"+i+"]");
-  }
-  /* one pass per part keeps memory sane and names predictable */
-  var files=[];
-  for(var j=0;j<bounds.length-1;j++){
-   ui.onStatus("Creating part "+(j+1)+" of "+(bounds.length-1)+"…");
-   var outP="part_"+String(j+1).padStart(3,"0")+".mp4";
-   var r=await runFFmpeg({inputs:inputs,outputs:[outP],onProgress:ui.onProgress,onStatus:ui.onStatus,
-    args:["-ss",String(bounds[j]),"-i",inp,"-t",String(bounds[j+1]-bounds[j])].concat(x264(20),aac(),faststart("mp4"),[outP])});
-   files.push(r.files[0]);
-  }
-  var zip=await zipBlobs(files,ctx.base+"-parts.zip");
-  return {files:[zip],note:files.length+" parts created at your split points and packed into one ZIP.",
-   explain:"Each part re-encoded: MP4, H.264 CRF 20, AAC audio."};
+ /* split: explicit per-part encodes for BOTH split styles. The old
+    segment-muxer path skipped the first split point, making part 1
+    double length (2s parts came out 4s + 2s). */
+ if(!dur)throw new Error("Could not read the video duration, so split points cannot be calculated. Try converting the file to MP4 first, then split that.");
+ var bounds=null,splitNote="";
+ var rawPoints=String(v.points||"").split(/[,\s]+/).map(parseFloat).filter(function(n){return isFinite(n);});
+ if(rawPoints.length){
+  var seen={},points=[];
+  rawPoints.forEach(function(pt){
+   var r=Math.round(pt*1000)/1000;
+   if(r>0&&r<dur&&!seen[r]){seen[r]=1;points.push(r);}
+  });
+  points.sort(function(a,b){return a-b;});
+  if(!points.length)throw new Error("None of those split points fall inside the video ("+fmtTime(dur)+" long). Use times between 0 and "+Math.floor(dur)+" seconds, for example 30, 75, 120.");
+  bounds=[0].concat(points).concat([dur]);
+  splitNote="at your split points ("+points.map(function(pt){return fmtTime(pt);}).join(", ")+")";
+ }else{
+  var segLen=Math.max(0.5,num(v.partLen,30));
+  if(segLen>=dur)throw new Error("This video is "+fmtTime(dur)+" long, so a part length of "+segLen+"s would make a single part. Choose a shorter part length.");
+  bounds=[];
+  for(var t0=0;t0<dur-0.05;t0+=segLen)bounds.push(Math.round(t0*1000)/1000);
+  bounds.push(dur);
+  /* merge a tiny tail (<0.5s) into the previous part */
+  if(bounds.length>2&&bounds[bounds.length-1]-bounds[bounds.length-2]<0.5)
+   bounds.splice(bounds.length-2,1);
+  splitNote="into parts of about "+segLen+"s each";
  }
- var segLen=Math.max(1,num(v.partLen,30));
- var resS=await runFFmpeg({inputs:inputs,pattern:/^part_\d+\.mp4$/,onProgress:ui.onProgress,onStatus:ui.onStatus,
-  args:["-i",inp].concat(x264(20),["-force_key_frames","expr:gte(t,n_forced*"+segLen+")"],aac(),
-   ["-f","segment","-segment_time",String(segLen),"-reset_timestamps","1","part_%03d.mp4"])});
- var zipS=await zipBlobs(resS.files,ctx.base+"-parts.zip");
- return {files:[zipS],note:resS.files.length+" parts of about "+segLen+"s each, packed into one ZIP.",
-  explain:"Each part re-encoded: MP4, H.264 CRF 20, AAC audio, keyframe-aligned at split points."};
+ var partCount=bounds.length-1,files=[],skipped=0;
+ for(var j=0;j<partCount;j++){
+  var pStart=bounds[j],pLen=bounds[j+1]-bounds[j];
+  if(pLen<=0.01){skipped++;continue;}
+  ui.onStatus("Creating part "+(j+1)+" of "+partCount+"…");
+  var outP="part_"+String(files.length+1).padStart(3,"0")+".mp4";
+  var partIdx=j;
+  try{
+   var r=await runFFmpeg({inputs:inputs,outputs:[outP],
+    onProgress:function(e){ui.onProgress({progress:(partIdx+(e&&e.progress||0))/partCount});},
+    onStatus:ui.onStatus,
+    args:["-ss",String(pStart),"-i",inp,"-t",String(pLen)].concat(x264(20),audioTail(),faststart("mp4"),[outP])});
+   if(r.files[0]&&r.files[0].blob.size>0)files.push(r.files[0]);
+   else skipped++;
+  }catch(e){
+   if(e.cancelled)throw e;
+   if(e.emptyOutput){skipped++;continue;}
+   throw e;
+  }
+ }
+ if(!files.length)throw new Error("No parts could be created from those split settings. Try different split points or a longer part length.");
+ var zip=await zipBlobs(files,ctx.base+"-parts.zip");
+ return {files:[zip],
+  note:files.length+" part"+(files.length===1?"":"s")+" created "+splitNote+" and packed into one ZIP."+
+   (skipped?" "+skipped+" empty part"+(skipped===1?" was":"s were")+" skipped.":""),
+  explain:"Each part re-encoded: MP4, H.264 CRF 20, "+(noAudio?"no audio (source had none)":"AAC audio")+", frame-accurate boundaries."};
 },
-
 merger:async function(ctx,ui){
  if(ctx.files.length<2)throw new Error("Add at least two videos to merge.");
  if(ctx.files.length>12)throw new Error("Merging more than 12 clips in a browser tab usually runs out of memory. Merge in batches, then merge the results.");
@@ -2013,7 +2338,7 @@ function renderTool(slug){
 }
 
 function renderWorkspace(t,landing){
- var S={tool:t,files:[],second:null,meta:{},busy:false,urls:[],startedAt:0};
+ var S={tool:t,files:[],second:null,meta:{},busy:false,urls:[],previewUrls:[],resultUrls:[],startedAt:0,probedFile:null,trimEndTouched:false};
  var accept=t.accept||VIDEO_ACCEPT;
  var ws=$("#workspace");
  ws.innerHTML='<div class="workspace'+(t.id==="video-compressor"?" ws-compressor":"")+'">'+
@@ -2036,9 +2361,10 @@ function renderWorkspace(t,landing){
   '<div id="resultArea"></div></div>';
 
  var dropArea=$("#dropArea"),fileList=$("#fileList"),previewArea=$("#previewArea");
- function alertBox(kind,msg){
-  $("#alertArea").innerHTML=msg?'<div class="alert '+kind+'" role="alert">'+icon(kind==="error"?"x":kind==="warn"?"clock":"check",17)+'<span>'+esc(msg)+'</span></div>':"";
+ function alertBox(kind,msg,log){
+  $("#alertArea").innerHTML=msg?'<div class="alert '+kind+'" role="alert">'+icon(kind==="error"?"x":kind==="warn"?"clock":"check",17)+'<span>'+esc(msg)+techLogHtml(log)+'</span></div>':"";
  }
+ function makeUrl(blob,list){var u=trackBlobUrl(URL.createObjectURL(blob));if(list)list.push(u);return u;}
  function showDrop(){
   dropArea.innerHTML='<div class="dropzone" id="dz">'+
    '<span class="ic">'+icon(t.multiple?"layers":"upload",25)+'</span>'+
@@ -2068,10 +2394,12 @@ function renderWorkspace(t,landing){
   return null;
  }
  function addFiles(input){
+  if(S.busy){alertBox("warn","A job is processing right now — wait for it to finish or press Cancel before adding another file.");return;}
   var list=Array.isArray(input)?input:(input?[input]:[]);
   if(!list.length)return;
   for(var i=0;i<list.length;i++){var err=validate(list[i]);if(err){alertBox("error",err);return;}}
   alertBox("","");
+  if(!t.multiple){revokeBlobUrls(S.previewUrls);revokeBlobUrls(S.resultUrls);$("#resultArea").innerHTML="";S.probedFile=null;S.trimEndTouched=false;}
   if(t.multiple)S.files=S.files.concat(list);else S.files=[list[0]];
   var total=S.files.reduce(function(a,f){return a+f.size;},0);
   if(total>200*1024*1024)alertBox("warn","Heads up: "+fmtBytes(total)+" total is heavy for in-browser processing"+(IS_MOBILE?" on a phone — it can take a long time and needs plenty of free memory; if the tab crashes, trim the video into smaller parts first":"")+". Keep this tab open and in focus. You can cancel at any time.");
@@ -2103,7 +2431,7 @@ function renderWorkspace(t,landing){
     '<button class="row-btn" data-remove="'+i+'" aria-label="Remove '+esc(f.name)+'">'+icon("x",15)+'</button></div>';
   }).join("");
   $$("[data-remove]",fileList).forEach(function(b){
-   b.addEventListener("click",function(){S.files.splice(+b.getAttribute("data-remove"),1);drawFiles();drawPreview();updateProcessBtn();updateEstimate();});
+   b.addEventListener("click",function(){if(S.busy)return;S.files.splice(+b.getAttribute("data-remove"),1);S.probedFile=null;drawFiles();drawPreview();updateProcessBtn();updateEstimate();});
   });
   $$("[data-up]",fileList).forEach(function(b){
    b.addEventListener("click",function(){var i=+b.getAttribute("data-up");if(i>0){var tmp=S.files[i-1];S.files[i-1]=S.files[i];S.files[i]=tmp;drawFiles();}});
@@ -2113,14 +2441,15 @@ function renderWorkspace(t,landing){
   });
  }
  function drawPreview(){
+  revokeBlobUrls(S.previewUrls);
   previewArea.innerHTML="";
   var tl=$("#timelineArea");if(tl)tl.innerHTML="";
   if(!S.files.length){S.meta={};return;}
   var f=S.files[0],ext=extOf(f.name);
-  var url=URL.createObjectURL(f);S.urls.push(url);
+  var url=makeUrl(f,S.previewUrls);
   if(t.multiple&&t.accept===IMAGE_ACCEPT){
    previewArea.innerHTML='<div class="frames-grid">'+S.files.map(function(file,i){
-    var u=URL.createObjectURL(file);S.urls.push(u);
+    var u=makeUrl(file,S.previewUrls);
     return '<figure><img src="'+u+'" alt="Image '+(i+1)+': '+esc(file.name)+'"><figcaption><span>'+(i+1)+'. '+esc(file.name)+'</span></figcaption></figure>';
    }).join("")+'</div>';
    return;
@@ -2135,7 +2464,11 @@ function renderWorkspace(t,landing){
    '<div class="preview-cap" id="previewCap"></div></div>';
   var vid=$("#previewVideo");
   vid.addEventListener("loadedmetadata",function(){
-   S.meta={duration:vid.duration,width:vid.videoWidth,height:vid.videoHeight};
+   var prev=S.meta&&S.probedFile===f?S.meta:{};
+   S.meta=Object.assign({},prev,{
+    duration:(isFinite(vid.duration)&&vid.duration>0)?vid.duration:(prev.duration||0),
+    width:vid.videoWidth||prev.width||0,height:vid.videoHeight||prev.height||0});
+   syncTrimEnd();
    var cap=$("#previewCap");
    if(cap)cap.innerHTML=(vid.videoWidth?'<span>'+vid.videoWidth+'×'+vid.videoHeight+'</span>':"")+'<span>'+fmtTC(vid.duration)+'</span>';
    var sub=$('[data-meta-sub="0"]');
@@ -2147,8 +2480,64 @@ function renderWorkspace(t,landing){
   });
   vid.addEventListener("error",function(){
    var cap=$("#previewCap");
-   if(cap)cap.innerHTML='<span>Preview unavailable for this format in your browser — processing may still work, since the engine decodes more formats than the player.</span>';
+   if(cap)cap.innerHTML='<span>Preview unavailable for this format in your browser — reading the file details with the engine instead…</span>';
+   /* Preview cannot decode it (MKV/HEVC/AVI in some browsers): probe
+      with the engine now so duration/codecs/tracks and defaults such
+      as the trim end time are correct before Process is pressed. */
+   if(t.id==="video-compressor"||t.id==="video-converter"||t.id==="trim-cut-split")
+    ensureProbe(null).then(function(ok){
+     if(!ok&&cap)cap.innerHTML='<span>Preview unavailable for this format in your browser — processing should still work: the engine reads the file itself when you press Process.</span>';
+    });
   });
+ }
+ function ensureProbe(ui){
+  if(!S.files[0]||S.probedFile===S.files[0])return Promise.resolve(true);
+  if(S.probePromise)return S.probePromise;
+  var file=S.files[0];
+  S.probePromise=probeFile(file,ui).then(function(probed){
+   S.probePromise=null;
+   if(probed&&S.files[0]===file){S.probedFile=file;applyProbe(probed);return true;}
+   return false;
+  },function(e){S.probePromise=null;throw e;});
+  return S.probePromise;
+ }
+ function syncTrimEnd(){
+  if(t.id!=="trim-cut-split"||S.trimEndTouched)return;
+  var dur=S.meta.duration||0;
+  if(dur>0)setControl("end",Math.round(dur*100)/100);
+ }
+ function applyProbe(meta){
+  if(!meta)return;
+  var m=S.meta||{};
+  if(meta.duration>0&&!(isFinite(m.duration)&&m.duration>0))m.duration=meta.duration;
+  if(meta.width&&!m.width){
+   var swap=meta.rotation===90||meta.rotation===-90||meta.rotation===270;
+   m.width=swap?meta.height:meta.width;m.height=swap?meta.width:meta.height;
+  }
+  ["fps","vcodec","acodec","hasAudio","hasSubtitles","subtitleCodecs","rotation"].forEach(function(k){
+   if(meta[k]!=null)m[k]=meta[k];
+  });
+  m.probed=true;S.meta=m;
+  var cap=$("#previewCap");
+  if(cap&&(meta.vcodec||meta.acodec)){
+   cap.innerHTML='<span>'+(m.width?m.width+"×"+m.height+" · ":"")+fmtTC(m.duration)+
+    (meta.vcodec?" · "+esc(meta.vcodec.toUpperCase()):"")+(meta.fps?" "+Math.round(meta.fps)+"fps":"")+
+    (meta.hasAudio?" · audio "+esc((meta.acodec||"").toUpperCase()):" · no audio track")+
+    (meta.hasSubtitles?" · subtitles ("+esc((meta.subtitleCodecs||[]).join(", "))+")":"")+'</span>';
+  }
+  var sub=$('[data-meta-sub="0"]');
+  if(sub&&m.width)sub.textContent=" · "+m.width+"×"+m.height+" · "+fmtTime(m.duration);
+  /* Disable options the probed file makes impossible. */
+  if(t.id==="video-compressor"){
+   var ca=$("#ctl-copyAudio");
+   if(ca&&(meta.hasAudio===false||(meta.acodec&&meta.acodec!=="aac"&&meta.acodec!=="mp3"))){
+    ca.disabled=true;
+    ca.title=meta.hasAudio===false?"This video has no audio track":"Original audio ("+meta.acodec+") will be re-encoded to AAC so the MP4 plays everywhere";
+   }else if(ca){ca.disabled=false;ca.title="";}
+  }
+  syncTrimEnd();
+  if(S.refreshTimeline)S.refreshTimeline();
+  updateEstimate();
  }
  function drawTimeline(vid){
   var area=$("#timelineArea");if(!area)return;
@@ -2243,7 +2632,7 @@ function renderWorkspace(t,landing){
      S.shots.push({name:baseName(S.files[0].name)+"-shot-"+(S.shots.length+1)+"."+fmt,blob:blob,cap:"At "+fmtTime(vid.currentTime)});
      var area=$("#shotsArea");
      area.innerHTML='<div class="frames-grid">'+S.shots.map(function(s,i){
-      var u=URL.createObjectURL(s.blob);S.urls.push(u);
+      var u=makeUrl(s.blob,S.resultUrls);
       return '<figure><img src="'+u+'" alt="Screenshot '+(i+1)+'"><figcaption><span>'+esc(s.cap)+'</span><a href="'+u+'" download="'+esc(s.name)+'">Download</a></figcaption></figure>';
      }).join("")+'</div>'+(S.shots.length>1?'<div class="actions"><button class="btn ghost" id="zipShotsBtn">'+icon("download",15)+' Download all as ZIP</button></div>':"");
      var zb=$("#zipShotsBtn");
@@ -2357,6 +2746,7 @@ function renderWorkspace(t,landing){
  });
  $$("select,input",ws).forEach(function(el){
   el.addEventListener("input",function(){
+   if(t.id==="trim-cut-split"&&el.getAttribute("data-k")==="end")S.trimEndTouched=true;
    if(t.id==="video-compressor"&&el.getAttribute("data-k")==="targetMB"&&+el.value>0){
     setControl("mode","target");
     if(!S.applyingPreset){var pg=$('[data-seg="preset"]');if(pg)$$("button",pg).forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v")==="custom");});}
@@ -2408,7 +2798,12 @@ function renderWorkspace(t,landing){
   var box=$("#estimate");if(!box)return;
   if(!S.files.length){box.innerHTML="Add a video to see the estimated output size.";return;}
   var v=collectVals(),orig=S.files[0].size,dur=S.meta.duration||0,est=null,note="";
-  if(v.mode==="target"){est=num(v.targetMB,10)*1024*1024;note="Target-size mode: the result will land at or just under "+num(v.targetMB,10)+" MB.";}
+  if(v.mode==="target"){
+   est=num(v.targetMB,10)*1024*1024;
+   note="Target-size mode: the result will land at or just under "+num(v.targetMB,10)+" MB (verified after encoding; re-encoded lower if needed).";
+   if(est>=orig){est=Math.floor(orig*0.97);note="⚠ Your target ("+num(v.targetMB,10)+" MB) is at or above the original size ("+fmtBytes(orig)+"), so it is capped just under the original — a bigger target would only grow the file. If the result still is not smaller, you will be offered the original to keep.";}
+   if(!dur)note+=" Duration is not readable from the preview yet; it will be read by the engine when you press Process.";
+  }
   else if(v.mode==="custom"&&dur){est=(num(v.bitrate,1500)+num(v.audioBr,128))*1000/8*dur;note="Based on your bitrate and the video length.";}
   else{
    var crf=38-(num(v.quality,68)-10)/90*20;
@@ -2480,6 +2875,7 @@ function renderWorkspace(t,landing){
   btn.innerHTML=icon("zap",17)+" "+esc(S.busy?"Processing…":(t.label||"Start processing"));
   if(sticky){sticky.disabled=!ready;sticky.textContent=S.busy?"Processing…":(t.label||"Start");}
   $("#cancelBtn").hidden=!S.busy;
+  var rb=$("#resetBtn");if(rb)rb.disabled=S.busy;
  }
  function setProgress(ratio,msg){
   var wrap=$("#progressWrap"),fill=$("#progressFill");
@@ -2512,27 +2908,53 @@ function renderWorkspace(t,landing){
  async function process(){
   if(S.busy)return;
   alertBox("","");$("#resultArea").innerHTML="";
+  revokeBlobUrls(S.resultUrls);
   var vals=collectVals();
   if(landing)Object.keys(landing.preset).forEach(function(k){if(vals[k]==null)vals[k]=landing.preset[k];});
   var ctx={tool:t,files:S.files,second:S.second,vals:vals,meta:S.meta,
            base:baseName(S.files[0]?S.files[0].name:"video")};
-  S.busy=true;S.startedAt=Date.now();updateProcessBtn();
+  S.busy=true;S.startedAt=Date.now();JOB_RUNNING=true;FF.cancelled=false;updateProcessBtn();
   setProgress(null,"Preparing…");
   var ui={onProgress:function(e){setProgress(e&&e.progress);},
           onStatus:function(m){setProgress(null,m);}};
   try{
+   /* Probe with the engine before building the job for the tools where
+      stream facts change the settings (compressor/converter/trim), and
+      for any tool whose preview gave no duration. This is what makes
+      target-size work on MKV/HEVC files the player cannot preview.
+      Probe failure is non-fatal. */
+   var needsProbe=S.files[0]&&t.id!=="thumbnail-maker"&&!t.multiple&&t.accept!==IMAGE_ACCEPT&&
+    (t.id==="video-compressor"||t.id==="video-converter"||t.id==="trim-cut-split"||!(S.meta&&S.meta.duration>0));
+   if(needsProbe&&S.probedFile!==S.files[0]){
+    ui.onStatus("Reading video details (duration, codecs, tracks)…");
+    await ensureProbe(ui);
+    ctx.meta=S.meta;
+   }
+   if(S.meta&&S.meta.hasAudio===false&&
+      (t.id==="video-compressor"||t.id==="video-converter"||t.id==="trim-cut-split"))
+    alertBox("warn","This video has no audio track, so the result will be video-only.");
    var result;
    if(t.id==="thumbnail-maker")result=await makeThumbnail(ctx,ui);
    else if(t.kind==="custom")result=await HANDLERS[t.handler](ctx,ui);
    else result=await runGeneric(t,ctx,ui);
+   /* Compressor output>input guard: never present a bigger file as a
+      saving; offer the original to keep instead. */
+   if(t.id==="video-compressor"&&result.files&&result.files.length===1&&S.files[0]&&
+      result.files[0].blob.size>=S.files[0].size){
+    result.keepOriginal={name:S.files[0].name,blob:S.files[0]};
+    result.note=((result.note?result.note+" ":"")+
+     "Already well compressed: the re-encoded result ("+fmtBytes(result.files[0].blob.size)+
+     ") is not smaller than your original ("+fmtBytes(S.files[0].size)+
+     "), so keeping the original is the better download. Both are offered below.");
+   }
    hideProgress();
    showResult(result,ctx);
   }catch(err){
    hideProgress();
    if(err&&err.cancelled)alertBox("warn",err.message);
-   else alertBox("error",(err&&err.message)||"Something went wrong while processing. Try a different file or settings.");
+   else alertBox("error",(err&&err.message)||"Something went wrong while processing. Try a different file or settings.",err&&err.log);
   }finally{
-   S.busy=false;updateProcessBtn();
+   S.busy=false;JOB_RUNNING=false;updateProcessBtn();
   }
  }
  async function runGeneric(tool,ctx,ui){
@@ -2543,36 +2965,61 @@ function renderWorkspace(t,landing){
   var buildCtx={inp:inp,inps:inputs.map(function(i){return i.name;}),vals:ctx.vals,meta:ctx.meta,
                 base:ctx.base,file:ctx.files[0],files:ctx.files,second:ctx.second,secondName:secondName};
   var built=tool.build(buildCtx);
-  try{
-   var prog=ui.onProgress;
-   if(built.pass1Args){
+  /* One encode attempt, with progress mapped into [segStart, segEnd] so
+     two-pass and target verify-retries move the bar forwards only. */
+  async function attempt(b,segStart,segEnd){
+   var span=segEnd-segStart;
+   function mapProg(frac){return function(e){ui.onProgress({progress:segStart+span*frac(e&&e.progress||0)});};}
+   if(b.pass1Args){
     ui.onStatus("Pass 1 of 2 — analysing the video for accurate target size…");
-    await runFFmpeg({inputs:inputs,args:built.pass1Args,outputs:[],
-     onProgress:function(e){ui.onProgress({progress:(e&&e.progress||0)*0.5});},onStatus:ui.onStatus});
+    await runFFmpeg({inputs:inputs,args:b.pass1Args,outputs:[],
+     preClean:["x264_2pass.log","x264_2pass.log.mbtree"],
+     onProgress:mapProg(function(r){return r*0.5;}),onStatus:ui.onStatus});
     ui.onStatus("Pass 2 of 2 — encoding to target size…");
-    prog=function(e){ui.onProgress({progress:0.5+(e&&e.progress||0)*0.5});};
    }
-   var res=await runFFmpeg({inputs:inputs,args:built.args,outputs:built.out?[built.out]:null,
-    pattern:built.pattern||null,onProgress:prog,onStatus:ui.onStatus,
-    failMessage:built.failMessage,explain:built.explain});
+   var res=await runFFmpeg({inputs:inputs,args:b.args,outputs:b.out?[b.out]:null,
+    pattern:b.pattern||null,
+    cleanupNames:b.pass1Args?["x264_2pass.log","x264_2pass.log.mbtree"]:[],
+    onProgress:b.pass1Args?mapProg(function(r){return 0.5+r*0.5;}):mapProg(function(r){return r;}),
+    onStatus:ui.onStatus,failMessage:b.failMessage,explain:b.explain});
+   res.explain=b.explain;
+   return res;
+  }
+  try{
+   var hasTarget=!!(built.targetCheck&&built.targetCheck.bytes>0);
+   var res=await attempt(built,0,hasTarget?0.7:1);
+   /* Target verify-retry: if the result landed over target, re-encode
+      at a proportionally lower bitrate (max 2 retries). */
+   var retries=0;
+   while(hasTarget&&res.files.length===1&&
+         res.files[0].blob.size>built.targetCheck.bytes&&retries<2){
+    retries++;
+    var over=res.files[0].blob.size,target=built.targetCheck.bytes;
+    var factor=targetRetryFactor(over,target);
+    ui.onStatus("First result was "+fmtBytes(over)+", over your "+fmtBytes(target)+
+     " target — re-encoding at a lower bitrate (attempt "+(retries+1)+" of 3)…");
+    built=built.targetCheck.rebuild(factor);
+    res=await attempt(built,retries===1?0.7:0.9,retries===1?0.9:1);
+   }
+   if(hasTarget&&res.files.length===1&&res.files[0].blob.size>built.targetCheck.bytes)
+    res.note=((res.note?res.note+" ":"")+"Note: even after re-encoding at a lower bitrate the result is "+
+     fmtBytes(res.files[0].blob.size)+", slightly over the "+fmtBytes(built.targetCheck.bytes)+
+     " target — very short clips are the hardest to hit exactly. A slightly smaller target or Best quality will land under.");
+   else if(retries>0)
+    res.note=((res.note?res.note+" ":"")+"Size verified: the first encode landed over target, so it was re-encoded at a lower bitrate and now fits.");
    if(built.multi){
     var zip=await zipBlobs(res.files,built.zipName);
     return {files:[zip],frames:built.previewImages?res.files.map(function(f,i){return {name:f.name,blob:f.blob,cap:"Frame "+(i+1)};}):null,
-     note:res.files.length+" file"+(res.files.length===1?"":"s")+" created and packed into one ZIP.",explain:built.explain};
-   }
-   res.explain=built.explain;
-   if(built.pass1Args&&FF.instance){
-    try{await FF.instance.deleteFile("x264_2pass.log");}catch(e){}
-    try{await FF.instance.deleteFile("x264_2pass.log.mbtree");}catch(e){}
+     note:res.files.length+" file"+(res.files.length===1?"":"s")+" created and packed into one ZIP."+
+      (res.droppedEmpty?" "+res.droppedEmpty+" empty file(s) were skipped.":""),
+     explain:built.explain,log:res.log};
    }
    return res;
   }catch(e){
    if(built.retry&&!e.cancelled){
-    ui.onStatus("Fast copy failed for this file — re-encoding instead…");
+    ui.onStatus(e.engineCrash?"Engine restarted — retrying the job…":"That approach failed for this file — trying the fallback instead…");
     var retry=built.retry();
-    var r2=await runFFmpeg({inputs:inputs,args:retry.args,outputs:[retry.out],
-     onProgress:ui.onProgress,onStatus:ui.onStatus,explain:retry.explain});
-    r2.explain=retry.explain;
+    var r2=await attempt(retry,0,1);
     return r2;
    }
    throw e;
@@ -2626,7 +3073,7 @@ function renderWorkspace(t,landing){
   if(!blob)throw new Error("Could not render the thumbnail. Try a different frame time.");
   var preview=$("#thumbPreview");
   if(preview){
-   var u=URL.createObjectURL(blob);S.urls.push(u);
+   var u=makeUrl(blob,S.resultUrls);
    preview.innerHTML='<img class="thumb-canvas" src="'+u+'" alt="Thumbnail preview">';
   }
   return {files:[{name:ctx.base+"-thumbnail."+fmt,blob:blob}],
@@ -2646,10 +3093,10 @@ function renderWorkspace(t,landing){
   var origTotal=S.files.reduce(function(a,f){return a+f.size;},0);
   var pct=origTotal?Math.round((1-totalOut/origTotal)*100):0;
   var first=result.files[0],ext=extOf(first.name);
-  var url=URL.createObjectURL(first.blob);S.urls.push(url);
+  var url=makeUrl(first.blob,S.resultUrls);
   var preview="";
   if(t.id==="video-compressor"&&/^(mp4|webm|mov)$/.test(ext)&&S.files[0]){
-   var origUrl=URL.createObjectURL(S.files[0]);S.urls.push(origUrl);
+   var origUrl=makeUrl(S.files[0],S.resultUrls);
    preview='<div class="compare-slider"><video src="'+origUrl+'" muted playsinline preload="metadata"></video>'+
     '<div class="after" id="cmpAfter" style="clip-path:inset(0 50% 0 0)"><video src="'+url+'" muted playsinline preload="metadata"></video></div>'+
     '<span class="tag" style="left:12px">BEFORE '+fmtBytes(origTotal)+'</span>'+
@@ -2662,7 +3109,7 @@ function renderWorkspace(t,landing){
   var frames="";
   if(result.frames&&result.frames.length){
    frames='<div class="frames-grid">'+result.frames.slice(0,60).map(function(f){
-    var u=URL.createObjectURL(f.blob);S.urls.push(u);
+    var u=makeUrl(f.blob,S.resultUrls);
     return '<figure><img src="'+u+'" alt="'+esc(f.cap||f.name)+'" loading="lazy"><figcaption><span>'+esc(f.cap||f.name)+'</span>'+
      '<a href="'+u+'" download="'+esc(f.name)+'">Download</a></figcaption></figure>';
    }).join("")+'</div>'+(result.frames.length>60?'<p style="font-size:13px;color:var(--muted);margin-top:10px">Showing the first 60 of '+result.frames.length+' frames — all of them are in the ZIP.</p>':"");
@@ -2674,15 +3121,19 @@ function renderWorkspace(t,landing){
    '<div class="detail">'+esc(S.files.map(function(f){return f.name;}).join(", "))+'</div></div>'+
    '<div class="col"><h4>Result</h4><div class="size">'+fmtBytes(totalOut)+'</div>'+
    '<div class="detail">'+esc(first.name)+'</div></div></div>'+
-   (pct>0?'<p class="saving">'+pct+'% smaller than the original</p>':pct<0?'<p class="saving" style="color:var(--muted)">'+Math.abs(pct)+'% larger than the original (settings favour quality)</p>':"")+
+   (result.keepOriginal?"":pct>0?'<p class="saving">'+pct+'% smaller than the original</p>':pct<0?'<p class="saving" style="color:var(--muted)">'+Math.abs(pct)+'% larger than the original (settings favour quality)</p>':"")+
    (t.id==="video-compressor"&&ctx&&ctx.vals&&ctx.vals.mode==="target"
      ?'<p class="saving" style="color:'+(totalOut<=num(ctx.vals.targetMB,10)*1024*1024?"var(--success)":"var(--warning)")+'">Target '+num(ctx.vals.targetMB,10)+' MB — result '+fmtBytes(totalOut)+(totalOut<=num(ctx.vals.targetMB,10)*1024*1024?" ✓ target hit":" — over target, try Best quality or a slightly smaller target")+'</p>'
      :t.id==="video-compressor"&&ctx&&ctx.vals&&ctx.vals.mode==="auto"
      ?'<p class="saving" style="color:var(--muted)">Quality mode was used, so no target size applied.</p>':"")+
-   (result.explain?'<p class="encode-note">'+esc(result.explain)+'</p>':"")+
-   '<p style="font-size:13.5px;color:var(--muted);margin-top:12px">Download starts instantly — the result is already on your device, no server round-trip.</p><div class="actions">'+result.files.map(function(f){
-    var u=URL.createObjectURL(f.blob);S.urls.push(u);
-    return '<a class="btn primary big" href="'+u+'" download="'+esc(f.name)+'">'+icon("download",17)+' Download '+esc(f.name)+'</a>';
+   (result.explain?'<p class="encode-note">'+esc(result.explain)+'</p>'+techLogHtml(result.log):"")+
+   (result.keepOriginal?'<p class="saving" style="color:var(--warning)">Already well compressed — keeping your original is recommended.</p>':"")+
+   (result.explain?"":techLogHtml(result.log))+
+   '<p style="font-size:13.5px;color:var(--muted);margin-top:12px">Download starts instantly — the result is already on your device, no server round-trip.</p><div class="actions">'+
+   (result.keepOriginal?'<a class="btn primary big" href="'+makeUrl(result.keepOriginal.blob,S.resultUrls)+'" download="'+esc(result.keepOriginal.name)+'">'+icon("download",17)+' Download original (recommended)</a>':"")+
+   result.files.map(function(f){
+    var u=makeUrl(f.blob,S.resultUrls);
+    return '<a class="btn '+(result.keepOriginal?"ghost":"primary")+' big" href="'+u+'" download="'+esc(f.name)+'">'+icon("download",17)+' Download '+esc(f.name)+'</a>';
    }).join("")+
    '<button class="btn ghost" id="againBtn">'+(t.id==="video-compressor"?"Compress another":"Process another")+'</button></div></div>';
   $("#againBtn").addEventListener("click",resetAll);
@@ -2694,9 +3145,9 @@ function renderWorkspace(t,landing){
   area.scrollIntoView({behavior:"smooth",block:"nearest"});
  }
  function resetAll(){
-  S.files=[];S.second=null;S.meta={};S.shots=[];
-  S.urls.forEach(function(u){try{URL.revokeObjectURL(u);}catch(e){}});
-  S.urls=[];
+  if(S.busy)return;
+  S.files=[];S.second=null;S.meta={};S.shots=[];S.probedFile=null;S.trimEndTouched=false;
+  revokeBlobUrls(S.urls);revokeBlobUrls(S.previewUrls);revokeBlobUrls(S.resultUrls);
   $("#resultArea").innerHTML="";alertBox("","");hideProgress();
   drawFiles();drawPreview();drawSecond();updateProcessBtn();updateEstimate();
   var panel=$("#extraPanel");if(panel)panel.innerHTML="";
@@ -2897,7 +3348,9 @@ function renderYtThumb(t){
 
 /* ===== chrome: mega menu, theme, cookie, router ===== */
 function navigate(url){
+ if(JOB_RUNNING&&!window.confirm("A video job is still processing in this tab. Leaving this page will lose it. Leave anyway?"))return;
  if(location.pathname+location.search===url){route();return;}
+ revokeAllBlobUrls();
  try{history.pushState(null,"",url);}catch(e){location.href=url;return;}
  route();
 }
@@ -2940,6 +3393,7 @@ function showCookieBar(){
 }
 function route(){
  document.onpaste=null;
+ if(!JOB_RUNNING)revokeAllBlobUrls();
  /* legacy "#/..." URLs -> clean URL */
  if(location.hash&&location.hash.indexOf("#/")===0){
   var legacy=location.hash.slice(1);

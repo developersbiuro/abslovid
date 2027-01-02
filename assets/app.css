@@ -712,3 +712,8 @@ details.advanced summary{font-weight:800;padding:14px 4px;cursor:pointer;min-hei
  .ws-compressor .settings .field{padding:10px 12px}
  .ws-compressor .estimate{font-size:13px}
 }
+
+/* Batch 1: technical log toggle (errors + results) */
+.tech-log{margin-top:10px;font-size:13px}
+.tech-log summary{cursor:pointer;font-weight:700;color:var(--teal,#0F6B66);min-height:32px;display:flex;align-items:center}
+.tech-log pre{margin-top:8px;padding:12px 14px;background:var(--soft);border:1px solid var(--border);border-radius:12px;overflow:auto;max-height:260px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
