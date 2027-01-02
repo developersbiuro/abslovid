@@ -95,7 +95,7 @@ var ICONS={
 function icon(name,size){size=size||22;return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[name]||ICONS.film)+'</svg>';}
 
 function mimeFor(name){var e=extOf(name);return {mp4:"video/mp4",mov:"video/quicktime",webm:"video/webm",mkv:"video/x-matroska",avi:"video/x-msvideo",gif:"image/gif",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",m4a:"audio/mp4",aac:"audio/aac",flac:"audio/flac",srt:"application/x-subrip",vtt:"text/vtt",txt:"text/plain",zip:"application/zip"}[e]||"application/octet-stream";}
-function x264(crf,preset){return ["-c:v","libx264","-preset",preset||"superfast","-profile:v","high","-crf",String(crf==null?20:crf),"-pix_fmt","yuv420p"];}
+function x264(crf,preset){return ["-c:v","libx264","-preset",preset||"veryfast","-profile:v","high","-crf",String(crf==null?20:crf),"-pix_fmt","yuv420p"];}
 function aac(br){return ["-c:a","aac","-b:a",(br||160)+"k"];}
 function faststart(ext){return (ext==="mp4"||ext==="mov"||ext==="m4a")?["-movflags","+faststart"]:[];}
 function spec(args,out,explain){return {args:args,out:out,mime:mimeFor(out),explain:explain};}
@@ -140,24 +140,26 @@ var TOOLS=[
     sel("fps","Frame rate",[["orig","Original"],["60","60 fps"],["30","30 fps"],["24","24 fps"],["15","15 fps"]],"orig","Lowering fps shrinks the file, especially for screen recordings."),
     numC("bitrate","Video bitrate (kbps)",1500,"Only used in Custom bitrate mode. 800–2500 kbps suits most 720p video."),
     numC("audioBr","Audio bitrate (kbps)",128),
-    seg("speed","Speed / quality",[["fast","Fast"],["balanced","Balanced"],["best","Best quality"]],"balanced","Fast and Balanced encode in a single pass — much quicker. Best quality uses two-pass encoding for target sizes: slightly better quality at the same size, but about twice as long."),
+    seg("speed","Speed / quality",[["fast","Fast"],["balanced","Balanced"],["best","Best quality"]],"balanced","Balanced is the quality default — clean picture at a good speed. Fast is quicker but visibly softer at small sizes. Best quality uses two-pass encoding for target sizes: the cleanest result at the same size, but about twice as long."),
     chkC("copyAudio","Copy audio untouched (lossless, faster)",true,"Keeps the original audio stream exactly. Turn off if the result has no sound in your player.")
   ]}
  ],
  build:function(c){
   var v=c.vals,ext=v.format,vf=[];
-  if(v.res!=="orig")vf.push("scale=-2:min(ih\\,"+v.res+")"+(v.speed==="fast"?":flags=bilinear":""));
+  if(v.res!=="orig")vf.push("scale=-2:min(ih\\,"+v.res+")"+(v.speed==="fast"?":flags=bilinear":":flags=lanczos"));
   if(v.fps&&v.fps!=="orig")vf.push("fps="+v.fps);
   var args=["-i",c.inp];
   if(vf.length)args=args.concat(["-vf",vf.join(",")]);
   var abr=clamp(Math.round(num(v.audioBr,128)),48,256);
-  var presetMap={fast:"ultrafast",balanced:"superfast",best:"medium"};
-  /* target-size Balanced: ultrafast single-pass. Native test 60s 720p:
-     ultrafast 11.1s vs superfast 15.5s vs veryfast 20.4s; PSNR cost vs
-     superfast ~1.2 dB on synthetic clip, mostly invisible at target
-     bitrates. Best quality keeps medium + two-pass. */
-  var presetName=(v.mode==="target"&&v.speed==="balanced"&&ext==="mp4")?"ultrafast":(presetMap[v.speed]||"superfast");
-  args=args.concat(ext==="webm"?["-c:v","libvpx","-deadline","good","-cpu-used","4"]:["-c:v","libx264","-preset",presetName,"-profile:v","high","-pix_fmt","yuv420p"]);
+  var presetMap={fast:"ultrafast",balanced:"veryfast",best:"medium"};
+  /* Quality fix 2 Jan 2027: Balanced target mode used ultrafast, which
+     disables B-frames/CABAC/psy and produced Constrained Baseline output
+     that looked blocky at tight targets (user report: 3 MB -> 1 MB).
+     Balanced is now veryfast (High profile, B-frames, CABAC, psy-rd/aq)
+     in every mode; Fast stays ultrafast and is labelled as the
+     quality-sacrificing option; Best keeps medium + two-pass. */
+  var presetName=presetMap[v.speed]||"veryfast";
+  args=args.concat(ext==="webm"?["-c:v","libvpx","-deadline","good","-cpu-used","2"]:["-c:v","libx264","-preset",presetName,"-profile:v","high","-pix_fmt","yuv420p"]);
   var dur=c.meta.duration||0,modeNote="";
   var pass1Args=null;
   if(v.mode==="target"&&dur>0){
@@ -168,7 +170,7 @@ var TOOLS=[
     var twoPass=ext==="mp4"&&v.speed==="best";
     var margin=twoPass?0.97:0.94;
     var totalKbps=(num(v.targetMB,10)*1024*1024*8/dur/1000)*margin;
-    if(totalKbps<700&&abr>96)abr=96; /* tight budget: give bits to video */
+    if(totalKbps<700&&abr>64)abr=64; /* tight budget: audio 64k, bits to video (measured +0.25 dB PSNR at 1 MB/12 s) */
     var vKbps=Math.max(60,Math.round(totalKbps-abr));
     args=args.concat(["-b:v",vKbps+"k","-maxrate",vKbps+"k","-bufsize",(vKbps*2)+"k"]);
     modeNote="target "+num(v.targetMB,10)+" MB → video bitrate "+vKbps+" kbps ("+(twoPass?"two-pass":"single-pass")+", "+Math.round((1-margin)*100)+"% safety margin)";
@@ -256,7 +258,7 @@ var TOOLS=[
     if(v.pos==="top")y="0";if(v.pos==="bottom")y="ih-oh";
   }
   var out=c.base+"-cropped.mp4";
-  return spec(["-i",c.inp,"-vf","crop="+wExpr+":"+hExpr+":"+x+":"+y+",scale=trunc(iw/2)*2:trunc(ih/2)*2"].concat(x264(20),aac(),faststart("mp4"),[out]),out,
+  return spec(["-i",c.inp,"-vf","crop="+wExpr+":"+hExpr+":"+x+":"+y+",scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos"].concat(x264(20),aac(),faststart("mp4"),[out]),out,
     "Re-encoded: MP4, H.264 CRF 20, AAC audio. Cropping discards the pixels outside the box.");
  }},
 
@@ -277,18 +279,18 @@ var TOOLS=[
   var v=c.vals,vf,out;
   if(v.mode==="dimensions"){
     var w=even(clamp(num(v.width,1280),16,7680));
-    vf=v.keep?"scale="+w+":-2":"scale="+w+":"+even(clamp(num(v.height,720),16,4320))+",setsar=1";
+    vf=v.keep?"scale="+w+":-2:flags=lanczos":"scale="+w+":"+even(clamp(num(v.height,720),16,4320))+":flags=lanczos,setsar=1";
     out=c.base+"-"+w+"w.mp4";
   }else if(v.mode==="aspect"){
     var p=v.ratio.split(":"),rw=+p[0],rh=+p[1];
     var W=even(1080*rw/rh),H=1080;
     if(rw>rh){W=1920;H=even(1920*rh/rw);}
-    if(v.fit==="crop")vf="crop=min(iw\\,ih*"+rw+"/"+rh+"):min(ih\\,iw*"+rh+"/"+rw+"),scale="+W+":"+H+",setsar=1";
-    else if(v.fit==="pad")vf="scale="+W+":"+H+":force_original_aspect_ratio=decrease,pad="+W+":"+H+":(ow-iw)/2:(oh-ih)/2:color="+v.padColor+",setsar=1";
-    else vf="scale="+W+":"+H+",setsar=1";
+    if(v.fit==="crop")vf="crop=min(iw\\,ih*"+rw+"/"+rh+"):min(ih\\,iw*"+rh+"/"+rw+"),scale="+W+":"+H+":flags=lanczos,setsar=1";
+    else if(v.fit==="pad")vf="scale="+W+":"+H+":force_original_aspect_ratio=decrease:flags=lanczos,pad="+W+":"+H+":(ow-iw)/2:(oh-ih)/2:color="+v.padColor+",setsar=1";
+    else vf="scale="+W+":"+H+":flags=lanczos,setsar=1";
     out=c.base+"-"+rw+"x"+rh+".mp4";
   }else{
-    vf="scale=-2:"+v.res;
+    vf="scale=-2:"+v.res+":flags=lanczos";
     out=c.base+"-"+v.res+"p.mp4";
   }
   return spec(["-i",c.inp,"-vf",vf].concat(x264(20),aac(),faststart("mp4"),[out]),out,
@@ -444,7 +446,7 @@ var TOOLS=[
  ],
  build:function(c){
   var v=c.vals,scale=v.width==="orig"?"scale=trunc(iw/2)*2:-2":"scale="+v.width+":-1";
-  var fc="fps="+v.fps+","+scale+":flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";
+  var fc="fps="+v.fps+","+scale+":flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=sierra2_4a";
   var out=c.base+".gif";
   return spec(["-ss",String(Math.max(0,num(v.start,0))),"-t",String(Math.max(0.5,num(v.duration,4))),"-i",c.inp,"-filter_complex",fc,out],out,
     "GIF with a custom 256-colour palette built from your clip. No audio — GIF has no sound track.");
@@ -457,7 +459,7 @@ var TOOLS=[
  build:function(c){
   var ext=c.vals.format,out=c.base+"."+ext;
   var vf="scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30";
-  if(ext==="webm")return spec(["-i",c.inp,"-vf",vf,"-c:v","libvpx","-b:v","900k","-an",out],out,"WebM, VP8 video, no audio track.");
+  if(ext==="webm")return spec(["-i",c.inp,"-vf",vf,"-c:v","libvpx","-b:v","0","-crf","16","-deadline","good","-cpu-used","2","-an",out],out,"WebM, VP8 video, no audio track.");
   return spec(["-i",c.inp,"-vf",vf].concat(x264(20),["-an"],faststart("mp4"),[out]),out,"MP4, H.264 CRF 20, no audio track.");
  }},
 
@@ -761,7 +763,7 @@ var COMING_SOON=[
 ];
 
 function convertSpec(c,ext,quality){
- var crf={high:18,balanced:21,small:26}[quality]||21;
+ var crf={high:17,balanced:19,small:23}[quality]||19;
  var out=c.base+"."+ext,args=["-i",c.inp];
  if(ext==="mp4"||ext==="mov"||ext==="mkv")
    return spec(args.concat(x264(crf),aac(),faststart(ext),[out]),out,
@@ -770,12 +772,14 @@ function convertSpec(c,ext,quality){
    return spec(args.concat(x264(crf),["-c:a","libmp3lame","-b:a","160k",out]),out,
      "Re-encoded: AVI container, H.264 video (CRF "+crf+"), MP3 audio 160 kbps.");
  if(ext==="webm"){
-   var br={high:1600,balanced:900,small:500}[quality]||900;
-   return spec(args.concat(["-c:v","libvpx","-b:v",br+"k","-deadline","good","-cpu-used","4","-c:a","libvorbis","-q:a","4",out]),out,
+   var br={high:1600,balanced:1100,small:600}[quality]||1100;
+   var mh=(c.meta&&c.meta.height)||720; /* fixed bitrate starved 1080p/4K */
+   br=Math.round(br*clamp(Math.pow(mh/720,1.6),0.45,4));
+   return spec(args.concat(["-c:v","libvpx","-b:v",br+"k","-deadline","good","-cpu-used","2","-c:a","libvorbis","-q:a","5",out]),out,
      "Re-encoded: WebM container, VP8 video at "+br+" kbps, Vorbis audio.");
  }
  if(ext==="gif"){
-   var fc="fps=12,scale=min(640\\,iw):-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";
+   var fc="fps=12,scale=min(640\\,iw):-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=sierra2_4a";
    return spec(args.concat(["-filter_complex",fc,out]),out,"GIF with a custom colour palette. The whole video is converted — for a short section, use Video to GIF instead.");
  }
  return spec(args.concat(x264(crf),aac(),[out]),out,"Re-encoded: H.264 video, AAC audio.");
@@ -1045,7 +1049,7 @@ async function captureFramesAt(times, fmt, targetWidth, ui, namePrefix){
    setTimeout(ok,3000);
   });
   g.drawImage(vid,0,0,W,H);
-  var blob=await new Promise(function(r){canvas.toBlob(r,fmt==="jpg"?"image/jpeg":"image/png",0.92);});
+  var blob=await new Promise(function(r){canvas.toBlob(r,fmt==="jpg"?"image/jpeg":"image/png",0.95);});
   if(!blob)throw new Error("Could not capture the frame at "+fmtTime(times[i])+". The browser may not decode this format for preview — try converting to MP4 first.");
   frames.push({name:namePrefix+"-"+String(i+1).padStart(4,"0")+"."+fmt,blob:blob,
    cap:"Frame "+(i+1)+" · "+fmtTime(times[i])});
@@ -1163,7 +1167,7 @@ merger:async function(ctx,ui){
  else{W=even(ctx.meta.width||1280);H=even(ctx.meta.height||720);}
  var n=inputs.length,chains=[],maps=[];
  for(var i=0;i<n;i++){
-  chains.push("["+i+":v]scale="+W+":"+H+":force_original_aspect_ratio=decrease,pad="+W+":"+H+":(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v"+i+"]");
+  chains.push("["+i+":v]scale="+W+":"+H+":force_original_aspect_ratio=decrease:flags=lanczos,pad="+W+":"+H+":(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v"+i+"]");
   maps.push("[v"+i+"]["+i+":a]");
  }
  var out=ctx.base+"-merged.mp4",args=[];
@@ -1274,7 +1278,7 @@ watermark:async function(ctx,ui){
  if(!ctx.second)throw new Error("Add a watermark image below, or switch the watermark type to Text.");
  var secondName="second."+extOf(ctx.second.name);
  var pos={"bottom-right":"W-w-"+m+":H-h-"+m,"bottom-left":m+":H-h-"+m,"top-right":"W-w-"+m+":"+m,"top-left":m+":"+m,"center":"(W-w)/2:(H-h)/2"}[v.pos];
- var fc="[1:v]scale=iw*"+(num(v.scale,18)/100).toFixed(2)+":-1,format=rgba,colorchannelmixer=aa="+(num(v.opacity,85)/100).toFixed(2)+"[wm];[0:v][wm]overlay="+pos;
+ var fc="[1:v]scale=iw*"+(num(v.scale,18)/100).toFixed(2)+":-1:flags=lanczos,format=rgba,colorchannelmixer=aa="+(num(v.opacity,85)/100).toFixed(2)+"[wm];[0:v][wm]overlay="+pos;
  return runFFmpeg({inputs:[{name:inp,file:ctx.files[0]},{name:secondName,file:ctx.second}],outputs:[out],
   onProgress:ui.onProgress,onStatus:ui.onStatus,
   explain:"Re-encoded: MP4, H.264 CRF 20, AAC audio. Logo overlaid at "+v.scale+"% of video width, "+v.opacity+"% opacity.",
@@ -1290,7 +1294,7 @@ gifFromImages:async function(ctx,ui){
  inputs.push({name:"list.txt",data:new TextEncoder().encode(list)});
  var scale=ctx.vals.width==="orig"?"scale=trunc(iw/2)*2:-2":"scale="+ctx.vals.width+":-1";
  var fps=Math.max(2,Math.round(1/per));
- var fc="fps="+fps+","+scale+":flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";
+ var fc="fps="+fps+","+scale+":flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=sierra2_4a";
  var out=ctx.base+".gif";
  var args=["-f","concat","-safe","0","-i","list.txt","-filter_complex",fc];
  if(!ctx.vals.loop)args=args.concat(["-loop","-1"]);
@@ -2012,7 +2016,7 @@ function renderWorkspace(t,landing){
  var S={tool:t,files:[],second:null,meta:{},busy:false,urls:[],startedAt:0};
  var accept=t.accept||VIDEO_ACCEPT;
  var ws=$("#workspace");
- ws.innerHTML='<div class="workspace">'+
+ ws.innerHTML='<div class="workspace'+(t.id==="video-compressor"?" ws-compressor":"")+'">'+
   '<div id="dropArea"></div><div id="fileList"></div><div id="previewArea"></div>'+
   (t.timeline?'<div id="timelineArea"></div>':"")+
   (t.second?'<div id="secondArea" style="margin-top:16px"></div>':"")+
@@ -2023,6 +2027,7 @@ function renderWorkspace(t,landing){
   '<div class="progress-wrap" id="progressWrap"><div class="progress-track"><div class="progress-fill indet" id="progressFill"></div></div>'+
   '<div class="progress-label"><span id="progressText" aria-live="polite">Processing…</span><span class="mono" id="progressPct"></span></div></div>'+
   '<div hidden class="actions" id="actions">'+
+   (t.id==="video-compressor"?'<span class="action-status" id="actionStatus">Ready — no upload needed</span>':"")+
    '<button class="btn primary big" id="processBtn" disabled>'+icon("zap",17)+' '+esc(t.label||"Start processing")+'</button>'+
    '<button class="btn danger-ghost" id="cancelBtn" hidden>'+icon("x",16)+' Cancel</button>'+
    '<button class="btn ghost" id="resetBtn">Reset</button>'+
@@ -2123,13 +2128,12 @@ function renderWorkspace(t,landing){
   previewArea.innerHTML='<div class="preview-box"><div class="preview-wrap" id="previewWrap">'+
    '<video id="previewVideo" controls playsinline preload="metadata" src="'+url+'"></video>'+
    (t.cropper?'<div class="crop-box" id="cropBox" hidden></div>':"")+'</div>'+
-   '<div class="preview-cap" id="previewCap"><span>'+esc(f.name)+'</span><span>'+fmtBytes(f.size)+'</span></div></div>';
+   '<div class="preview-cap" id="previewCap"></div></div>';
   var vid=$("#previewVideo");
   vid.addEventListener("loadedmetadata",function(){
    S.meta={duration:vid.duration,width:vid.videoWidth,height:vid.videoHeight};
    var cap=$("#previewCap");
-   if(cap)cap.innerHTML='<span>'+esc(f.name)+'</span><span>'+fmtBytes(f.size)+'</span>'+
-    (vid.videoWidth?'<span>'+vid.videoWidth+'×'+vid.videoHeight+'</span>':"")+'<span>'+fmtTC(vid.duration)+'</span>';
+   if(cap)cap.innerHTML=(vid.videoWidth?'<span>'+vid.videoWidth+'×'+vid.videoHeight+'</span>':"")+'<span>'+fmtTC(vid.duration)+'</span>';
    var sub=$('[data-meta-sub="0"]');
    if(sub&&vid.videoWidth)sub.textContent=" · "+vid.videoWidth+"×"+vid.videoHeight+" · "+fmtTime(vid.duration);
    if(t.timeline)drawTimeline(vid);
@@ -2243,7 +2247,7 @@ function renderWorkspace(t,landing){
       var zip=await zipBlobs(S.shots,baseName(S.files[0].name)+"-screenshots.zip");
       downloadBlob(zip.blob,zip.name);
      });
-    },fmt==="jpg"?"image/jpeg":"image/png",0.92);
+    },fmt==="jpg"?"image/jpeg":"image/png",0.95);
    });
   }
  }
@@ -2397,7 +2401,7 @@ function renderWorkspace(t,landing){
   var pct=orig?Math.round((1-est/orig)*100):0;
   var extra="";
   if(v.mode==="target"&&dur>0){
-   var vk2=(num(v.targetMB,10)*1024*1024*8/dur/1000)*0.97-num(v.audioBr,128);
+   var vk2=(num(v.targetMB,10)*1024*1024*8/dur/1000)*0.94-Math.min(num(v.audioBr,128),64);
    var sug=vk2>=4500?"1080p":vk2>=1800?"720p":vk2>=800?"480p":"360p";
    extra="<br><span style='font-size:13px'>At "+Math.max(60,Math.round(vk2))+" kbps video bitrate, <b>"+sug+"</b> is the sensible resolution — higher would spread the bits too thin and look softer.</span>";
    if(vk2<500){
@@ -2416,7 +2420,7 @@ function renderWorkspace(t,landing){
    var mt=!!window.crossOriginIsolated;
    var cores=navigator.hardwareConcurrency||4;
    var rt=0.22*(921600/Math.max(pix,1)); /* x realtime, ST balanced 720p */
-   if(v.speed==="fast")rt*=1.5;
+   if(v.speed==="fast")rt*=1.7; else if(v.speed!=="best")rt*=0.75; /* Balanced=veryfast since 2 Jan 2027 */
    if(v.speed==="best")rt*=0.35;
    if(mt)rt*=Math.min(cores,8)*0.62;
    if(IS_MOBILE)rt*=0.55;
@@ -2593,7 +2597,7 @@ function renderWorkspace(t,landing){
    }
   }
   var fmt=ctx.vals.format||"jpg";
-  var blob=await new Promise(function(r){canvas.toBlob(r,fmt==="jpg"?"image/jpeg":"image/png",0.92);});
+  var blob=await new Promise(function(r){canvas.toBlob(r,fmt==="jpg"?"image/jpeg":"image/png",0.95);});
   if(!blob)throw new Error("Could not render the thumbnail. Try a different frame time.");
   var preview=$("#thumbPreview");
   if(preview){
